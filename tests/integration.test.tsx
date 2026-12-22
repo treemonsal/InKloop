@@ -1040,3 +1040,41 @@ test("writing without a pause is still saved every few seconds", async () => {
     await app.close();
   }
 });
+
+test("a stroke in progress is saved when the app goes to the background", async () => {
+  const app = await openNotebookApp();
+  const visibility = (value: string) => {
+    Object.defineProperty(document, "visibilityState", {
+      value,
+      configurable: true,
+    });
+    document.dispatchEvent(
+      new window.Event("visibilitychange", {
+        bubbles: true,
+      }) as unknown as Event,
+    );
+  };
+  try {
+    await act(async () => {
+      app.pen("pointerdown", 80, 150);
+      app.pen("pointermove", 120, 160);
+      app.pen("pointermove", 170, 150);
+      visibility("hidden");
+      await delay(80);
+    });
+    const strokes = async () =>
+      (await loadData())!.notebooks[0].pages[0].strokes;
+    assert.equal((await strokes()).length, 1);
+    assert.equal((await strokes())[0].points.length, 3);
+    await act(async () => {
+      visibility("visible");
+      app.pen("pointermove", 200, 150);
+      app.pen("pointerup", 200, 150);
+      await delay(1700);
+    });
+    assert.equal((await strokes()).length, 1, "no second copy after returning");
+  } finally {
+    visibility("visible");
+    await app.close();
+  }
+});

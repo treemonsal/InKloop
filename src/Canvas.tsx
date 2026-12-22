@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent } from "react";
+import { flushSync } from "react-dom";
 import {
   eraseAlong,
   eraseScratch,
@@ -212,22 +213,45 @@ export default function InkCanvas({
       window.removeEventListener("resize", resize);
     };
   }, []);
+  /** Ends the running contact and keeps everything written so far. */
+  const settle = () => {
+    const draft = live.current;
+    const stroke =
+      draft?.tool === "marker" && draft.points.length < 2 ? null : draft;
+    const result = stroke ? [...working.current, stroke] : working.current;
+    const changed = result !== base.current;
+    pointer.current = null;
+    penBounds.current = null;
+    strokeActivity.current?.(false);
+    scratchStart.current = null;
+    live.current = null;
+    eraserPoint.current = null;
+    if (stroke?.tool === "pen") pendingInk.current.add(stroke.id);
+    base.current = result;
+    working.current = result;
+    paint();
+    if (changed) change.current(result);
+  };
+  const settleOpen = useRef(settle);
+  settleOpen.current = settle;
   useEffect(
     () => () => {
       cancelAnimationFrame(frame.current);
       frame.current = 0;
-      if (pointer.current !== null) {
-        strokeActivity.current?.(false);
-        const result = live.current
-          ? [...working.current, live.current]
-          : working.current;
-        if (live.current?.tool === "marker" && live.current.points.length < 2)
-          return;
-        if (result !== base.current) change.current(result);
-      }
+      if (pointer.current !== null) settleOpen.current();
     },
     [],
   );
+  useEffect(() => {
+    // A hidden app can be frozen or ended without another pointer event. The
+    // capture phase puts the stroke into the data before persistence saves it.
+    const hide = () => {
+      if (document.visibilityState === "hidden" && pointer.current !== null)
+        flushSync(() => settleOpen.current());
+    };
+    window.addEventListener("visibilitychange", hide, true);
+    return () => window.removeEventListener("visibilitychange", hide, true);
+  }, []);
   const redraw = () => {
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
@@ -620,33 +644,17 @@ export default function InkCanvas({
       );
     }
     const draft = live.current;
-    const before = working.current;
     if (draft && scratchStart.current !== null) {
+      const before = working.current;
       working.current = eraseScratch(
         before,
         draft.points,
         e.timeStamp - scratchStart.current,
       );
+      if (before !== working.current) live.current = null;
     }
-    const stroke =
-      before !== working.current ||
-      (draft?.tool === "marker" && draft.points.length < 2)
-        ? null
-        : draft;
-    const result = stroke ? [...working.current, stroke] : working.current;
-    const changed = result !== base.current;
-    pointer.current = null;
-    penBounds.current = null;
-    strokeActivity.current?.(false);
-    scratchStart.current = null;
-    live.current = null;
-    eraserPoint.current = null;
-    if (stroke?.tool === "pen") pendingInk.current.add(stroke.id);
+    settle();
     scheduleSmoothing();
-    base.current = result;
-    working.current = result;
-    paint();
-    if (changed) onChange(result);
     if (e.currentTarget.hasPointerCapture(e.pointerId))
       e.currentTarget.releasePointerCapture(e.pointerId);
   };
