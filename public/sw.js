@@ -1,6 +1,7 @@
 const CACHE = "inkloop-shell-dev";
 const PRECACHE = [];
 const ROOT = new URL("./", self.location.href).href;
+const SLOW_NETWORK_MS = 4000;
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
@@ -41,23 +42,7 @@ self.addEventListener("fetch", (event) => {
   )
     return;
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (
-            response.ok &&
-            !response.redirected &&
-            response.headers.get("content-type")?.includes("text/html")
-          ) {
-            const clone = response.clone();
-            event.waitUntil(
-              caches.open(CACHE).then((cache) => cache.put(ROOT, clone)),
-            );
-          }
-          return response;
-        })
-        .catch(() => caches.match(ROOT).then((hit) => hit || Response.error())),
-    );
+    event.respondWith(openApp(request));
     return;
   }
   if (!/\.(?:js|css|png|svg|webmanifest|woff2?)$/.test(url.pathname)) return;
@@ -77,3 +62,18 @@ self.addEventListener("fetch", (event) => {
     ),
   );
 });
+// The stored page stays the one that was installed together with its scripts.
+// A newer page from the network may refer to files this device never received.
+async function openApp(request) {
+  const network = fetch(request);
+  network.catch(() => {});
+  const slow = new Promise((resolve) => setTimeout(resolve, SLOW_NETWORK_MS));
+  const stored = () => caches.open(CACHE).then((cache) => cache.match(ROOT));
+  try {
+    const response = await Promise.race([network, slow]);
+    if (response && response.status < 500) return response;
+    return (await stored()) || response || (await network);
+  } catch {
+    return (await stored()) || Response.error();
+  }
+}
