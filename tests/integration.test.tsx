@@ -1024,3 +1024,19 @@ test("a failed save is repeated without another edit", async () => {
     await app.close();
   }
 });
+
+test("writing without a pause is still saved every few seconds", async () => {
+  const app = await openNotebookApp();
+  try {
+    for (let i = 0; i < 18; i++) {
+      await app.stroke(100 + i * 20, i + 1);
+      await act(async () => {
+        await delay(320);
+      });
+    }
+    const saved = (await loadData())!.notebooks[0].pages[0].strokes.length;
+    assert.ok(saved >= 10, `${saved} of 18 strokes saved while writing`);
+  } finally {
+    await app.close();
+  }
+});
