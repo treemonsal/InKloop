@@ -5,6 +5,10 @@ import { initialData, type AppData } from "./model";
 import { loadData, saveData } from "./storage";
 
 type SaveState = "saved" | "saving" | "error";
+const RETRY_MS = 3000;
+/** The error notice stays until a save succeeds; blinking would move the page. */
+const pending = (state: SaveState): SaveState =>
+  state === "error" ? state : "saving";
 
 /**
  * Loads the signed-in workspace, saves after each writing pause and on hide,
@@ -22,6 +26,7 @@ export function usePersistence() {
     lastSaved = useRef<AppData | null>(null),
     queue = useRef(Promise.resolve()),
     timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
+    retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
     strokeActive = useRef(false),
     lastStrokeEnd = useRef(-Infinity),
     channel = useRef<BroadcastChannel | null>(null);
@@ -30,7 +35,8 @@ export function usePersistence() {
   const persist = useCallback((d: AppData) => {
     const scope = workspace.current;
     if (!scope) return;
-    setSaving("saving");
+    setSaving(pending);
+    clearTimeout(retry.current);
     queue.current = queue.current
       .catch(() => {})
       .then(() => saveData(d, scope, lastSaved.current))
@@ -45,8 +51,15 @@ export function usePersistence() {
         setSaveError(
           e instanceof Error ? e.message : "Speichern fehlgeschlagen",
         );
+        // Nobody has to write another stroke to get this one saved.
+        clearTimeout(retry.current);
+        retry.current = setTimeout(() => {
+          if (current.current && current.current !== lastSaved.current)
+            persist(current.current);
+        }, RETRY_MS);
       });
   }, []);
+  useEffect(() => () => clearTimeout(retry.current), []);
 
   useEffect(() => {
     let mounted = true;
@@ -78,7 +91,7 @@ export function usePersistence() {
   // Save once the pen has rested, so a long writing session never stutters.
   useEffect(() => {
     if (!data || data === lastSaved.current || externalEdit) return;
-    setSaving("saving");
+    setSaving(pending);
     clearTimeout(timer.current);
     const saveWhenIdle = () => {
       const remaining =

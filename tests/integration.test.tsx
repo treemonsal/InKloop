@@ -934,3 +934,93 @@ test("a failed upload is shown as failed, not as local or sent, and can be retri
     globalThis.FormData = originalFormData;
   }
 });
+
+/** Opens the notebook "Mathematik" of a fresh app for a test that writes. */
+const openNotebookApp = async (d = initialData()) => {
+  await saveData(d);
+  const host = document.body.appendChild(document.createElement("div"));
+  const app = createRoot(host);
+  await act(async () => {
+    app.render(<App />);
+  });
+  await act(async () => {
+    await delay(80);
+  });
+  await click("Mathematik");
+  const canvas = () => document.querySelector('[data-testid="ink-canvas"]')!;
+  const pen = (type: string, x: number, y: number, pointerId = 1) =>
+    canvas().dispatchEvent(
+      new window.PointerEvent(type, {
+        pointerId,
+        pointerType: "pen",
+        button: 0,
+        clientX: x,
+        clientY: y,
+        pressure: 0.6,
+        bubbles: true,
+      }),
+    );
+  return {
+    canvas,
+    pen,
+    stroke: (y: number, pointerId = 1) =>
+      act(async () => {
+        pen("pointerdown", 80, y, pointerId);
+        pen("pointermove", 120, y + 4, pointerId);
+        pen("pointerup", 160, y, pointerId);
+      }),
+    close: async () => {
+      await act(async () => {
+        app.unmount();
+      });
+      host.remove();
+    },
+  };
+};
+
+test("saving reconnects after Safari dropped the database connection", async () => {
+  const d = initialData();
+  const original = IDBDatabase.prototype.transaction;
+  let live: IDBDatabase | undefined;
+  IDBDatabase.prototype.transaction = function (...args) {
+    live = this;
+    return original.apply(this, args);
+  };
+  try {
+    await saveData(d, "dropped");
+    live!.close();
+    const next = { ...d, bridgeCursor: "after-drop" };
+    await saveData(next, "dropped", d);
+    live!.close();
+    assert.equal((await loadData("dropped"))!.bridgeCursor, "after-drop");
+  } finally {
+    IDBDatabase.prototype.transaction = original;
+  }
+});
+
+test("a failed save is repeated without another edit", async () => {
+  const app = await openNotebookApp();
+  const original = IDBDatabase.prototype.transaction;
+  try {
+    await act(async () => {
+      await delay(400);
+    });
+    IDBDatabase.prototype.transaction = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+    await app.stroke(150);
+    await act(async () => {
+      await delay(1700);
+    });
+    assert.ok(document.body.textContent?.includes("Nicht gespeichert"));
+    IDBDatabase.prototype.transaction = original;
+    await act(async () => {
+      await delay(3300);
+    });
+    assert.equal((await loadData())!.notebooks[0].pages[0].strokes.length, 1);
+    assert.ok(!document.body.textContent?.includes("Nicht gespeichert"));
+  } finally {
+    IDBDatabase.prototype.transaction = original;
+    await app.close();
+  }
+});

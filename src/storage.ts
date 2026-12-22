@@ -31,6 +31,9 @@ function open() {
         db.close();
         connection = undefined;
       };
+      db.onclose = () => {
+        connection = undefined;
+      };
       resolve(db);
     };
     r.onerror = () => {
@@ -42,6 +45,22 @@ function open() {
       reject(new Error("Bitte andere Inkloop-Fenster schliessen."));
     };
   }));
+}
+
+/**
+ * Safari drops the database of an app that rested in the background. The dead
+ * connection fails every later call, so one retry runs on a fresh one.
+ */
+async function connected<T>(use: (db: IDBDatabase) => Promise<T>): Promise<T> {
+  const db = await open();
+  try {
+    return await use(db);
+  } catch (error) {
+    if ((error as Error | null)?.name === "QuotaExceededError") throw error;
+    db.close();
+    connection = undefined;
+    return use(await open());
+  }
 }
 
 const pageKey = (workspace: string, id: string) => workspace + "\u0000" + id;
@@ -58,14 +77,15 @@ const isSplit = (raw: unknown): raw is StoredIndex =>
   (raw as { layout?: unknown }).layout === "split";
 
 async function readRaw(workspace: string) {
-  const db = await open();
-  const tx = db.transaction([DATA, PAGES], "readonly");
-  // All requests are issued synchronously so the transaction stays active.
-  const [raw, keys, values] = await Promise.all([
-    request(tx.objectStore(DATA).get(workspace)),
-    request(tx.objectStore(PAGES).getAllKeys(pageRange(workspace))),
-    request(tx.objectStore(PAGES).getAll(pageRange(workspace))),
-  ]);
+  const [raw, keys, values] = await connected((db) => {
+    const tx = db.transaction([DATA, PAGES], "readonly");
+    // All requests are issued synchronously so the transaction stays active.
+    return Promise.all([
+      request(tx.objectStore(DATA).get(workspace)),
+      request(tx.objectStore(PAGES).getAllKeys(pageRange(workspace))),
+      request(tx.objectStore(PAGES).getAll(pageRange(workspace))),
+    ]);
+  });
   if (!isSplit(raw))
     return { raw: raw as unknown, legacy: true, revision: undefined };
   const pages = new Map<string, Page>();
@@ -112,7 +132,15 @@ export async function saveData(
   workspace = "workspace",
   previous: AppData | null = null,
 ) {
-  const db = await open();
+  return connected((db) => write(db, data, workspace, previous));
+}
+
+function write(
+  db: IDBDatabase,
+  data: AppData,
+  workspace: string,
+  previous: AppData | null,
+) {
   const revision = crypto.randomUUID();
   return new Promise<void>((resolve, reject) => {
     const tx = db.transaction([DATA, PAGES], "readwrite");
