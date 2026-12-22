@@ -252,6 +252,9 @@ export default function InkCanvas({
     window.addEventListener("visibilitychange", hide, true);
     return () => window.removeEventListener("visibilitychange", hide, true);
   }, []);
+  useEffect(() => {
+    if (disabled && pointer.current !== null) settleOpen.current();
+  }, [disabled]);
   const redraw = () => {
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {

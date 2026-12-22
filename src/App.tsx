@@ -244,7 +244,7 @@ export default function App() {
     update((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
 
   const changeInk = (strokes: Stroke[]) => {
-    if (!page || !notebook || externalEdit) return;
+    if (!page || !notebook) return;
     store.strokeEnded();
     const h = history.current.get(page.id) || { past: [], future: [] };
     h.past.push(page.strokes);
@@ -713,7 +713,11 @@ export default function App() {
       </span>
       <button
         className="secondary"
-        onClick={externalEdit ? () => location.reload() : backup}
+        onClick={
+          externalEdit
+            ? () => void store.saveNow().then(() => location.reload())
+            : backup
+        }
       >
         {externalEdit ? "Neu laden" : "Sicherung laden"}
       </button>
@@ -886,6 +890,7 @@ export default function App() {
                     onPageSwipe={turnPage}
                     paper={page.paper}
                     zoom={zoom}
+                    disabled={externalEdit}
                   />
                 </div>
               </div>

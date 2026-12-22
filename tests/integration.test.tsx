@@ -1120,3 +1120,102 @@ test("a contact whose end was swallowed does not block later strokes", async () 
     await app.close();
   }
 });
+
+test("a second window neither overwrites nor discards handwriting", async () => {
+  const { mapPage } = await import("../src/updates");
+  const ink = (id: string) => ({
+    id,
+    tool: "pen" as const,
+    color: "#f4f5f7",
+    width: 2.5,
+    points: [{ x: 5, y: 5, p: 0.5 }],
+  });
+  const channels: { onmessage: ((e: unknown) => void) | null }[] = [];
+  Object.defineProperty(globalThis, "BroadcastChannel", {
+    value: class {
+      onmessage = null;
+      constructor() {
+        channels.push(this);
+      }
+      postMessage() {}
+      close() {}
+    },
+    configurable: true,
+  });
+  const app = await openNotebookApp();
+  try {
+    await act(async () => {
+      await delay(450);
+    });
+    // The other window opens now and writes on the second notebook.
+    const theirs = (await loadData())!;
+    await app.stroke(150);
+    await act(async () => {
+      app.pen("pointerdown", 80, 300);
+      app.pen("pointermove", 120, 310);
+      const [, book] = theirs.notebooks;
+      await saveData(
+        mapPage(theirs, book.id, book.pages[0].id, (p) => ({
+          ...p,
+          strokes: [ink("from-the-other-window")],
+        })),
+        "workspace",
+        theirs,
+      );
+      for (const channel of channels) channel.onmessage?.({});
+      await delay(20);
+    });
+    assert.ok(document.body.textContent?.includes("anderen Fenster geändert"));
+    await act(async () => {
+      await delay(1700);
+    });
+    const saved = (await loadData())!;
+    assert.equal(
+      saved.notebooks[1].pages[0].strokes[0]?.id,
+      "from-the-other-window",
+    );
+    assert.equal(saved.notebooks[0].pages[0].strokes.length, 2);
+  } finally {
+    Object.defineProperty(globalThis, "BroadcastChannel", {
+      value: undefined,
+      configurable: true,
+    });
+    await app.close();
+  }
+});
+
+test("the first save of a fresh window keeps what another window stored", async () => {
+  await loadData();
+  await new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open("inkloop-v1", 2);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction("data", "readwrite");
+      tx.objectStore("data").delete("workspace");
+      tx.oncomplete = () => {
+        open.result.close();
+        resolve();
+      };
+    };
+  });
+  const host = document.body.appendChild(document.createElement("div"));
+  const app = createRoot(host);
+  try {
+    await act(async () => {
+      app.render(<App />);
+      await delay(60);
+    });
+    const theirs = initialData();
+    await saveData(theirs);
+    await act(async () => {
+      await delay(600);
+    });
+    const ids = (await loadData())!.notebooks.map((n) => n.id);
+    assert.ok(theirs.notebooks.every((n) => ids.includes(n.id)));
+  } finally {
+    await act(async () => {
+      app.unmount();
+    });
+    host.remove();
+  }
+});

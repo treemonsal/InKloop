@@ -325,3 +325,78 @@ test("the hosted app opens the last verified notebooks without a connection", as
     globalThis.fetch = originalFetch;
   }
 });
+
+test("two windows keep the handwriting of both", async () => {
+  const { mergeWindows, mapPage } = await import("../src/updates.ts");
+  const ink = (id: string): Stroke => ({ ...stroke, id });
+  const base = initialData();
+  const [book, other] = base.notebooks;
+  const [page] = book.pages;
+  book.pages.push({ ...structuredClone(page), id: "second", title: "Seite 2" });
+  book.pages.push({ ...structuredClone(page), id: "third", title: "Seite 3" });
+  page.strokes = [ink("a"), ink("b"), ink("c")];
+  page.submissions = [
+    {
+      id: "answer",
+      createdAt: 1,
+      strokes: [ink("a")],
+      task: "",
+      transcription: "",
+      feedback: "",
+      nextTask: "",
+    },
+  ];
+  // This window erases "a" and adds "mine"; the other one is read from disk.
+  const mine = mapPage(base, book.id, page.id, (p) => ({
+    ...p,
+    task: "Meine Aufgabe",
+    strokes: [...p.strokes.slice(1), ink("mine")],
+  }));
+  const theirs = structuredClone(base);
+  theirs.bridgeCursor = "0000000000002-x.json";
+  theirs.notebooks[0].pages[0].strokes = [ink("a"), ink("b"), ink("theirs")];
+  theirs.notebooks[0].pages[0].submissions[0].feedback = "Gut.";
+  theirs.notebooks[0].pages[0].title = "Bilanz";
+  theirs.notebooks[0].pages[1].strokes = [ink("elsewhere")];
+  theirs.notebooks[0].pages.splice(2, 1);
+  theirs.notebooks[0].pages.push({
+    ...structuredClone(page),
+    id: "new",
+    submissions: [],
+  });
+  theirs.notebooks[1].pages[0].strokes = [ink("other-book")];
+  theirs.notebooks.push({
+    ...structuredClone(other),
+    id: "new-book",
+    pages: [{ ...structuredClone(page), id: "new-page", submissions: [] }],
+  });
+
+  const merged = validateData(mergeWindows(mine, base, theirs));
+  const [first, second, ...rest] = merged.notebooks[0].pages;
+  assert.deepEqual(
+    first.strokes.map((s) => s.id),
+    ["b", "mine", "theirs"],
+  );
+  assert.equal(first.task, "Meine Aufgabe");
+  assert.equal(first.title, "Bilanz");
+  assert.equal(first.submissions[0].feedback, "Gut.");
+  assert.equal(second.strokes[0].id, "elsewhere");
+  assert.deepEqual(
+    rest.map((p) => p.id),
+    ["new"],
+  );
+  assert.equal(merged.notebooks[1].pages[0].strokes[0].id, "other-book");
+  assert.equal(merged.notebooks[3].id, "new-book");
+  assert.equal(merged.bridgeCursor, "0000000000002-x.json");
+
+  // Opposite deletions never leave a notebook without a page.
+  const left = {
+    ...base,
+    notebooks: base.notebooks.map((n, i) =>
+      i ? n : { ...n, pages: n.pages.slice(0, 1) },
+    ),
+  };
+  const right = structuredClone(base);
+  right.notebooks[0].pages = right.notebooks[0].pages.slice(1);
+  validateData(mergeWindows(left, base, right));
+});

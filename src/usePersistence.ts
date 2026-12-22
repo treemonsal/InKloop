@@ -8,13 +8,23 @@ type SaveState = "saved" | "saving" | "error";
 const RETRY_MS = 3000;
 /** Writing without a pause is saved between two strokes after this time. */
 const MAX_UNSAVED_MS = 5000;
+/** Base of a first save: anything stored by then came from another window. */
+const NOTHING: AppData = {
+  version: 1,
+  notebooks: [],
+  activeNotebook: "",
+  activePage: "",
+  samples: [],
+  settings: { provider: "chatgpt", includeProfile: true },
+};
 /** The error notice stays until a save succeeds; blinking would move the page. */
 const pending = (state: SaveState): SaveState =>
   state === "error" ? state : "saving";
 
 /**
  * Loads the signed-in workspace, saves after each writing pause and on hide,
- * and detects edits from other windows. Never writes over unreadable data.
+ * and detects edits from other windows. A window locked by such an edit still
+ * saves its open changes; storage merges both. Never writes over unreadable data.
  */
 export function usePersistence() {
   const [data, setData] = useState<AppData | null>(null),
@@ -42,7 +52,7 @@ export function usePersistence() {
     clearTimeout(retry.current);
     queue.current = queue.current
       .catch(() => {})
-      .then(() => saveData(d, scope, lastSaved.current))
+      .then(() => saveData(d, scope, lastSaved.current ?? NOTHING))
       .then(() => {
         lastSaved.current = d;
         const complete = current.current === d;
@@ -96,7 +106,7 @@ export function usePersistence() {
   // Save once the pen has rested, so writing never stutters. Without a rest the
   // gap between two strokes has to do: a crash must not cost minutes of work.
   useEffect(() => {
-    if (!data || data === lastSaved.current || externalEdit) return;
+    if (!data || data === lastSaved.current) return;
     setSaving(pending);
     clearTimeout(timer.current);
     const since = (unsavedSince.current ??= performance.now());
@@ -113,18 +123,14 @@ export function usePersistence() {
     };
     timer.current = setTimeout(saveWhenIdle, overdue() ? 0 : 350);
     return () => clearTimeout(timer.current);
-  }, [data, persist, externalEdit]);
+  }, [data, persist]);
 
+  const flush = useCallback(() => {
+    clearTimeout(timer.current);
+    if (current.current && current.current !== lastSaved.current)
+      persist(current.current);
+  }, [persist]);
   useEffect(() => {
-    const flush = () => {
-      clearTimeout(timer.current);
-      if (
-        current.current &&
-        current.current !== lastSaved.current &&
-        !externalEdit
-      )
-        persist(current.current);
-    };
     const visibility = () => {
       if (document.visibilityState === "hidden") flush();
     };
@@ -142,7 +148,7 @@ export function usePersistence() {
       window.removeEventListener("pagehide", flush);
       window.removeEventListener("beforeunload", beforeUnload);
     };
-  }, [persist, externalEdit]);
+  }, [flush]);
 
   const loaded = !!data;
   useEffect(() => {
@@ -167,6 +173,11 @@ export function usePersistence() {
     saving,
     saveError,
     externalEdit,
+    /** Saves what is still open, for example before a reload. */
+    saveNow: () => {
+      flush();
+      return queue.current;
+    },
     /** Canvas reports pen-down/up so saving waits for the writing pause. */
     strokeActivity: (active: boolean) => {
       strokeActive.current = active;
