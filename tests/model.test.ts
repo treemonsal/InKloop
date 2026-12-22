@@ -271,3 +271,57 @@ test("backups from older versions keep loading and drop unused fields", () => {
   assert.equal("touchWriting" in data.settings, false);
   assert.ok(data.notebooks.every((n) => !("color" in n)));
 });
+
+test("the hosted app opens the last verified notebooks without a connection", async () => {
+  const store = () => {
+    const values = new Map<string, string>();
+    return {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      removeItem: (key: string) => void values.delete(key),
+    };
+  };
+  const define = (name: string, value: unknown) =>
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+  define("window", { location: { hostname: "inkloop.example" } });
+  define("localStorage", store());
+  define("sessionStorage", store());
+  define("navigator", { onLine: true });
+  const { browserWorkspace } = await import("../src/bridge.ts");
+  const originalFetch = globalThis.fetch;
+  const workspace = "account-" + "a".repeat(64);
+  const network = (reply: () => Response) => {
+    // Every start of the installed app begins with an empty session.
+    define("sessionStorage", store());
+    globalThis.fetch = (async () => reply()) as typeof fetch;
+  };
+  const fail = () => {
+    throw new TypeError("Load failed");
+  };
+  try {
+    network(fail);
+    await assert.rejects(browserWorkspace(true), "never verified");
+    network(() => Response.json({ workspace }));
+    assert.equal(await browserWorkspace(true), workspace);
+
+    define("navigator", { onLine: false });
+    network(fail);
+    assert.equal(await browserWorkspace(true), workspace, "flight mode");
+    define("navigator", { onLine: true });
+    network(fail);
+    assert.equal(await browserWorkspace(true), workspace, "dead Wi-Fi");
+    network(() => new Response("<html>Login</html>"));
+    assert.equal(await browserWorkspace(true), workspace, "captive portal");
+    network(() => new Response("", { status: 503 }));
+    assert.equal(await browserWorkspace(true), workspace, "server outage");
+
+    // Signing out still locks the notebooks, also for the next offline start.
+    network(() => new Response("", { status: 401 }));
+    assert.equal(await browserWorkspace(true), null);
+    define("navigator", { onLine: false });
+    network(fail);
+    assert.equal(await browserWorkspace(true), null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

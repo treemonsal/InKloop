@@ -15,43 +15,50 @@ export type BridgeEvent = {
 export const hostedWorkspace =
   !["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname) &&
   !window.location.hostname.endsWith(".test");
-const SESSION_WORKSPACE = "inkloop-verified-workspace";
+const VERIFIED_WORKSPACE = "inkloop-verified-workspace";
+const WORKSPACE_ID = /^(workspace|account-[0-9a-f]{64})$/;
 let workspaceHeader = "";
 export class WorkspaceChanged extends Error {}
+
+/** Survives closing the installed app, unlike a session, until a sign-out. */
+function verifiedWorkspace() {
+  try {
+    const known = localStorage.getItem(VERIFIED_WORKSPACE);
+    return known && WORKSPACE_ID.test(known) ? known : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function browserWorkspace(
   allowOffline = false,
 ): Promise<string | null> {
   if (!hostedWorkspace) return "workspace";
+  const known = allowOffline ? verifiedWorkspace() : null;
   try {
     const response = await fetch("/api/session", {
       credentials: "same-origin",
       cache: "no-store",
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(known ? 3000 : 6000),
     });
     if (response.status === 401) {
       try {
-        sessionStorage.removeItem(SESSION_WORKSPACE);
+        localStorage.removeItem(VERIFIED_WORKSPACE);
       } catch {}
       return null;
     }
     if (!response.ok) throw new Error("Inkloop konnte das Konto nicht prüfen.");
     const { workspace } = await response.json();
-    if (
-      typeof workspace !== "string" ||
-      !/^(workspace|account-[0-9a-f]{64})$/.test(workspace)
-    )
+    if (typeof workspace !== "string" || !WORKSPACE_ID.test(workspace))
       throw new Error("Inkloop konnte das Konto nicht prüfen.");
     try {
-      sessionStorage.setItem(SESSION_WORKSPACE, workspace);
+      localStorage.setItem(VERIFIED_WORKSPACE, workspace);
     } catch {}
     return workspace;
   } catch (error) {
-    if (allowOffline && !navigator.onLine) {
-      try {
-        return sessionStorage.getItem(SESSION_WORKSPACE);
-      } catch {}
-    }
+    // No network, a Wi-Fi without internet or a server outage: the notebooks
+    // are on this device and stay usable. The bridge checks the account again.
+    if (known || (allowOffline && !navigator.onLine)) return known;
     throw error;
   }
 }
