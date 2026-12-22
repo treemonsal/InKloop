@@ -351,6 +351,13 @@ export default function InkCanvas({
     if (e.pointerType === "touch") {
       e.preventDefault();
       e.currentTarget.setPointerCapture(e.pointerId);
+      // The first finger on the glass: earlier ones ended without an event.
+      if (e.isPrimary && touches.current.size) {
+        if (pointerType.current === "touch" && pointer.current !== null)
+          settle();
+        touches.current.clear();
+        touchLocked.current = false;
+      }
       touches.current.set(e.pointerId, {
         x: e.clientX,
         y: e.clientY,
@@ -377,6 +384,9 @@ export default function InkCanvas({
       cancelFingerInk();
       for (const contact of touches.current.values()) contact.palm = true;
       pointerScroll.current = { x: 0, y: 0 };
+      // There is only one Pencil. A new contact means Safari swallowed the end
+      // of the last one; keep that stroke instead of ignoring all later ones.
+      if (pointer.current !== null) settle();
     }
     if (pointer.current !== null) return;
     e.preventDefault();

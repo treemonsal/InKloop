@@ -1078,3 +1078,45 @@ test("a stroke in progress is saved when the app goes to the background", async 
     await app.close();
   }
 });
+
+test("a contact whose end was swallowed does not block later strokes", async () => {
+  const app = await openNotebookApp();
+  const finger = (type: string, pointerId: number, x: number, y: number) =>
+    app.canvas().dispatchEvent(
+      new window.PointerEvent(type, {
+        pointerId,
+        pointerType: "touch",
+        isPrimary: true,
+        button: 0,
+        clientX: x,
+        clientY: y,
+        pressure: 0.5,
+        bubbles: true,
+      }),
+    );
+  const count = async () => {
+    await act(async () => {
+      await delay(1700);
+    });
+    return (await loadData())!.notebooks[0].pages[0].strokes.length;
+  };
+  try {
+    await act(async () => {
+      app.pen("pointerdown", 80, 150, 1);
+      app.pen("pointermove", 120, 160, 1);
+    });
+    await app.stroke(300, 2);
+    await app.stroke(400, 3);
+    assert.equal(await count(), 3, "pen");
+    await act(async () => {
+      finger("pointerdown", 11, 80, 600);
+      finger("pointermove", 11, 120, 610);
+      finger("pointerdown", 12, 80, 700);
+      finger("pointermove", 12, 120, 710);
+      finger("pointerup", 12, 150, 720);
+    });
+    assert.equal(await count(), 5, "finger");
+  } finally {
+    await app.close();
+  }
+});
