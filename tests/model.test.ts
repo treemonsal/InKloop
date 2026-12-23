@@ -400,3 +400,33 @@ test("two windows keep the handwriting of both", async () => {
   right.notebooks[0].pages = right.notebooks[0].pages.slice(1);
   validateData(mergeWindows(left, base, right));
 });
+
+test("erasing and smoothing redraw only the ink nearby", async () => {
+  const { repaintAround } = await import("../src/ink.ts");
+  const at = (x: number, y: number): Stroke => ({
+    ...stroke,
+    id: `${x}/${y}`,
+    points: [
+      { x, y, p: 0.5 },
+      { x: x + 20, y: y + 20, p: 0.5 },
+    ],
+  });
+  let cleared: number[] = [];
+  const ctx = new Proxy(
+    {
+      canvas: { width: 1800, height: 2400 },
+      clearRect: (...area: number[]) => (cleared = area),
+    } as Record<string, unknown>,
+    { get: (target, name: string) => target[name] ?? (() => {}) },
+  ) as unknown as CanvasRenderingContext2D;
+  const near = at(110, 110),
+    far = at(600, 900);
+  const drawn: Stroke[] = [];
+  repaintAround(ctx, [at(100, 100)], [near, far], (s) => drawn.push(s));
+  assert.deepEqual(drawn, [near]);
+  assert.ok(cleared.every(Number.isInteger));
+  const [left, top, width, height] = cleared;
+  assert.ok(
+    left < 200 && top < 200 && left + width > 240 && top + height > 240,
+  );
+});

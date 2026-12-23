@@ -64,7 +64,10 @@ Object.defineProperty(globalThis, "BroadcastChannel", {
 });
 const no = () => {};
 const ctx = {
+  canvas: { width: 900, height: 1200 },
   clearRect: no,
+  rect: no,
+  clip: no,
   setTransform: no,
   save: no,
   restore: no,

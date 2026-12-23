@@ -1,5 +1,7 @@
 import {
+  strokeBox,
   strokePath,
+  type Box,
   type Notebook,
   type Point,
   type Sample,
@@ -134,6 +136,66 @@ export function drawStroke(
     preview,
   );
   if (paint) ctx[paint]();
+  ctx.restore();
+}
+
+/** Everything a stroke can colour: half its widest line and a soft edge. */
+export function inkBox(stroke: Stroke): Box {
+  const box = strokeBox(stroke);
+  const edge = stroke.width * 0.7 + 1;
+  return {
+    x0: box.x0 - edge,
+    y0: box.y0 - edge,
+    x1: box.x1 + edge,
+    y1: box.y1 + edge,
+  };
+}
+
+/**
+ * Redraws only the area around `changed`. Erasing and smoothing then cost as
+ * much as the ink nearby, not as much as the whole page. The area is cut at
+ * whole device pixels, so no seam remains; only edge smoothing varies slightly.
+ */
+export function repaintAround(
+  ctx: CanvasRenderingContext2D,
+  changed: Stroke[],
+  strokes: Stroke[],
+  draw: (stroke: Stroke) => void,
+) {
+  if (!changed.length) return;
+  const { width, height } = ctx.canvas;
+  const sx = width / PAGE_W,
+    sy = height / PAGE_H;
+  const area = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const stroke of changed) {
+    const box = inkBox(stroke);
+    area.x0 = Math.min(area.x0, box.x0);
+    area.y0 = Math.min(area.y0, box.y0);
+    area.x1 = Math.max(area.x1, box.x1);
+    area.y1 = Math.max(area.y1, box.y1);
+  }
+  const left = Math.max(0, Math.floor(area.x0 * sx)),
+    top = Math.max(0, Math.floor(area.y0 * sy)),
+    right = Math.min(width, Math.ceil(area.x1 * sx)),
+    bottom = Math.min(height, Math.ceil(area.y1 * sy));
+  if (right <= left || bottom <= top) return;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.beginPath();
+  ctx.rect(left, top, right - left, bottom - top);
+  ctx.clip();
+  ctx.clearRect(left, top, right - left, bottom - top);
+  ctx.setTransform(sx, 0, 0, sy, 0, 0);
+  for (const stroke of strokes) {
+    const box = inkBox(stroke);
+    if (
+      box.x1 * sx >= left &&
+      box.x0 * sx <= right &&
+      box.y1 * sy >= top &&
+      box.y0 * sy <= bottom
+    )
+      draw(stroke);
+  }
   ctx.restore();
 }
 

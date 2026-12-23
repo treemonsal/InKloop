@@ -208,6 +208,24 @@ export function strokePath(stroke: Stroke): Point[] {
   return path;
 }
 
+export type Box = { x0: number; y0: number; x1: number; y1: number };
+const boxes = new WeakMap<Stroke, Box>();
+/** Area the points of a finished stroke cover. Finished strokes never change. */
+export function strokeBox(stroke: Stroke): Box {
+  let box = boxes.get(stroke);
+  if (!box) {
+    box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    for (const { x, y } of stroke.points) {
+      box.x0 = Math.min(box.x0, x);
+      box.y0 = Math.min(box.y0, y);
+      box.x1 = Math.max(box.x1, x);
+      box.y1 = Math.max(box.y1, y);
+    }
+    boxes.set(stroke, box);
+  }
+  return box;
+}
+
 type Interval = [start: number, end: number];
 
 function circleInterval(
@@ -295,13 +313,8 @@ export function eraseAlong(
       right = Math.max(from.x, to.x) + padding;
     const top = Math.min(from.y, to.y) - padding,
       bottom = Math.max(from.y, to.y) + padding;
-    const raw = stroke.points;
-    if (
-      raw.every((p) => p.x < left) ||
-      raw.every((p) => p.x > right) ||
-      raw.every((p) => p.y < top) ||
-      raw.every((p) => p.y > bottom)
-    )
+    const box = strokeBox(stroke);
+    if (box.x1 < left || box.x0 > right || box.y1 < top || box.y0 > bottom)
       return [stroke];
 
     const points = strokePath(stroke);
