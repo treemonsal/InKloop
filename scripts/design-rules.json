@@ -1,0 +1,21 @@
+{
+  "document": "docs/DESIGN.md",
+  "paths": ["src"],
+  "mascots": ["src/klecks.css", "src/Klecks.tsx"],
+  "exceptions": [
+    {
+      "file": "src/styles/tokens.css",
+      "rule": "Getöntes Grau",
+      "text": "rgb(235 235 245",
+      "max": 4,
+      "why": "Schriftfarbe von iOS (Weiss mit einem Hauch Blau)"
+    },
+    {
+      "file": "src/styles/paper.css",
+      "rule": "Radialverlauf",
+      "text": "radial-gradient(",
+      "max": 1,
+      "why": "Punkte des Punktpapiers"
+    }
+  ]
+}

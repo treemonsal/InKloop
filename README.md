@@ -60,7 +60,7 @@ Die Web-App wird zunächst statisch in `dist/` gebaut. Der anschliessende Worker
 | `storage.ts`, `usePersistence.ts`             | IndexedDB                                                  |
 | `bridge.ts`, `useBridgeSync.ts`               | Verbindung zum Plugin                                      |
 | `Sheets.tsx`, `DeskSheets.tsx`, `useSheet.ts` | Dialoge und welcher davon offen ist                        |
-| `app.css`, `styles/`                          | Gestaltung, Regeln in `docs/DESIGN.md`                     |
+| `app.css`, `styles/`                          | Gestaltung, Regeln in `docs/DESIGN.md` (`npm run design`)  |
 | `worker/index.js`                             | MCP-Werkzeuge und private Bridge auf dem Server            |
 
 - Eigene Canvas-Schreibfläche mit logischen 900 × 1200 Punkten, Pencil-Druck, Pointer Capture, gebündelten Pointer Events und Bildexport.
