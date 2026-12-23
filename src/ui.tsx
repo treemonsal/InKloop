@@ -80,10 +80,12 @@ export function dismissModal(done: () => void) {
     return;
   }
   // Leave the top layer at once: the page under the fading sheet takes taps
-  // again immediately instead of losing them to the backdrop.
+  // again immediately instead of losing them to the backdrop. Inert, so that
+  // showing it once more takes no focus from the button that opened it.
   dialog.close();
-  dialog.show();
   dialog.classList.add("leaving");
+  dialog.inert = true;
+  dialog.show();
   const exit = dialog.animate(
     [
       { opacity: 1, transform: "none" },
@@ -110,6 +112,7 @@ export function reviveModal() {
     "dialog.modal.leaving",
   )) {
     dialog.classList.remove("leaving");
+    dialog.inert = false;
     dialog.getAnimations?.().forEach((a) => a.cancel());
     dialog.close();
     dialog.showModal();
@@ -166,6 +169,16 @@ export function Modal({
   );
 }
 
+/** Waiting thumbnails, drawn one per frame so a long page list opens at once. */
+const waiting = new Set<() => void>();
+function drawNext() {
+  const [job] = waiting;
+  if (!job) return;
+  waiting.delete(job);
+  job();
+  if (waiting.size) requestAnimationFrame(drawNext);
+}
+
 export function Miniature({
   strokes,
   live = true,
@@ -174,9 +187,17 @@ export function Miniature({
   /** While false the last drawing stays, so hidden thumbnails cost nothing. */
   live?: boolean;
 }) {
-  const ref = useRef<HTMLCanvasElement>(null);
+  const ref = useRef<HTMLCanvasElement>(null),
+    drawn = useRef<Stroke[] | null>(null);
   useEffect(() => {
-    if (live && ref.current) thumbnail(ref.current, strokes, false);
+    if (!live || drawn.current === strokes) return;
+    const job = () => {
+      if (ref.current) thumbnail(ref.current, strokes);
+      drawn.current = strokes;
+    };
+    if (!waiting.size) requestAnimationFrame(drawNext);
+    waiting.add(job);
+    return () => void waiting.delete(job);
   }, [strokes, live]);
   return <canvas ref={ref} aria-hidden="true" />;
 }
@@ -210,6 +231,22 @@ export function StateLabel({ state }: { state: SubmissionState }) {
       {STATE_LABEL[state]}
     </span>
   );
+}
+
+const COMPACT =
+  "(max-width: 720px), (orientation: portrait) and (max-width: 1180px)";
+/** Portrait and narrow windows: the panel lies over the page. */
+export function useCompact() {
+  const [compact, setCompact] = useState(
+    () => window.matchMedia(COMPACT).matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia(COMPACT);
+    const update = () => setCompact(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return compact;
 }
 
 export function useOnline() {

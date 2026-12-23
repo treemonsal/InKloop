@@ -4,7 +4,7 @@ import { WRITING_PAUSE_MS } from "./Canvas";
 import { initialData, type AppData } from "./model";
 import { loadData, saveData } from "./storage";
 
-type SaveState = "saved" | "saving" | "error";
+export type SaveState = "saved" | "saving" | "error";
 const RETRY_MS = 3000;
 /** Writing without a pause is saved between two strokes after this time. */
 const MAX_UNSAVED_MS = 5000;
@@ -31,7 +31,7 @@ export function usePersistence() {
     [loadError, setLoadError] = useState(""),
     [accountRequired, setAccountRequired] = useState(false),
     [saving, setSaving] = useState<SaveState>("saved"),
-    [saveError, setSaveError] = useState(""),
+    [storageFull, setStorageFull] = useState(false),
     [externalEdit, setExternalEdit] = useState(false);
   const workspace = useRef<string | null>(null),
     current = useRef(data),
@@ -58,14 +58,12 @@ export function usePersistence() {
         const complete = current.current === d;
         unsavedSince.current = complete ? null : performance.now();
         if (complete) setSaving("saved");
-        setSaveError("");
+        setStorageFull(false);
         channel.current?.postMessage("saved");
       })
       .catch((e) => {
         setSaving("error");
-        setSaveError(
-          e instanceof Error ? e.message : "Speichern fehlgeschlagen",
-        );
+        setStorageFull(e?.name === "QuotaExceededError");
         // Nobody has to write another stroke to get this one saved.
         clearTimeout(retry.current);
         retry.current = setTimeout(() => {
@@ -171,7 +169,7 @@ export function usePersistence() {
     setLoadError,
     accountRequired,
     saving,
-    saveError,
+    storageFull,
     externalEdit,
     /** Saves what is still open, for example before a reload. */
     saveNow: () => {

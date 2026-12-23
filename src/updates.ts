@@ -32,7 +32,7 @@ export function mapPage(
   }));
 }
 
-function findPage(d: AppData, pageId: string) {
+export function findPage(d: AppData, pageId: string) {
   for (const n of d.notebooks)
     for (const p of n.pages)
       if (p.id === pageId) return { notebook: n, page: p };
@@ -97,6 +97,7 @@ const mergeSubmission = (
   ),
   feedback: pick(mine.feedback, base?.feedback, theirs.feedback),
   nextTask: pick(mine.nextTask, base?.nextTask, theirs.nextTask),
+  seen: pick(mine.seen, base?.seen, theirs.seen),
   handoff: pick(mine.handoff, base?.handoff, theirs.handoff),
 });
 
@@ -152,21 +153,12 @@ export function mergeWindows(
   base: AppData,
   theirs: AppData,
 ): AppData {
-  const before = new Map(base.notebooks.map((n) => [n.id, n]));
-  const other = new Map(theirs.notebooks.map((n) => [n.id, n]));
-  const own = new Set(mine.notebooks.map((n) => n.id));
-  const notebooks = [
-    ...mine.notebooks.map((n) => {
-      const there = other.get(n.id);
-      if (!there) return n;
-      return n === before.get(n.id)
-        ? there
-        : mergeNotebook(n, before.get(n.id), there);
-    }),
-    ...theirs.notebooks.filter(
-      (n) => !own.has(n.id) && !same(n, before.get(n.id)),
-    ),
-  ];
+  const notebooks = mergeList(
+    mine.notebooks,
+    base.notebooks,
+    theirs.notebooks,
+    mergeNotebook,
+  );
   // Cursors start with the time, so the later one covers both windows.
   const bridgeCursor = [mine.bridgeCursor, theirs.bridgeCursor]
     .filter((cursor) => cursor !== undefined)

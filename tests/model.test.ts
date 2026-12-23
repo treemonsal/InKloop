@@ -10,9 +10,7 @@ import {
   nextPageTitle,
   parseResponse,
   chatLink,
-  eraseAt,
   eraseAlong,
-  eraseScratch,
   strokePath,
   buildPrompt,
   uid,
@@ -82,12 +80,14 @@ test("only approved HTTPS original chat links open", () => {
     assert.throws(() => chatLink(link, "chatgpt"));
 });
 test("eraser keeps both ends of a stroke and catches fast movement between samples", () => {
-  const d = eraseAt([stroke], { x: 55, y: 55, p: 0.5 }, 10);
+  const tap = (x: number, y: number) =>
+    eraseAlong([stroke], { x, y, p: 0.5 }, { x, y, p: 0.5 }, 10);
+  const d = tap(55, 55);
   assert.equal(d.length, 2);
   assert.deepEqual(d[0].points[0], stroke.points[0]);
   assert.deepEqual(d[1].points.at(-1), stroke.points[1]);
   assert.ok(d[0].points.at(-1)!.x < 55 && d[1].points[0].x > 55);
-  assert.deepEqual(eraseAt([stroke], { x: 100, y: 10, p: 0.5 }, 10), [stroke]);
+  assert.deepEqual(tap(100, 10), [stroke]);
   assert.equal(
     eraseAlong([stroke], { x: 55, y: 0, p: 0.5 }, { x: 55, y: 110, p: 0.5 }, 10)
       .length,
@@ -188,74 +188,6 @@ test("two received tasks preserve a written assignment and the open page", () =>
   assert.equal(
     receiveTask(second, n.id, "event-two", "Zweite Aufgabe"),
     second,
-  );
-});
-
-test("a quick, repeated scratch only removes the crossed ink", () => {
-  const p = (x: number, y: number) => ({ x, y, p: 0.5 });
-  const crossed = { ...stroke, points: [p(10, 50), p(210, 50)] };
-  const adjacent = { ...stroke, id: uid(), points: [p(10, 78), p(210, 78)] };
-  const original = [crossed, adjacent];
-  const scratch = [p(55, 44), p(150, 47), p(58, 50), p(145, 53), p(61, 56)];
-  const result = eraseScratch(original, scratch, 350);
-  assert.equal(result.length, 3);
-  assert.equal(result[0].points[0].x, 10);
-  assert.equal(result[1].points.at(-1)?.x, 210);
-  assert.equal(result[2], adjacent);
-  const short = [p(85, 47), p(108, 49), p(85, 51), p(107, 53)];
-  const shortResult = eraseScratch(original, short, 650);
-  assert.equal(shortResult.length, 3);
-  assert.equal(shortResult[2], adjacent);
-  for (const realistic of [
-    [p(92, 38), p(114, 57), p(93, 39), p(113, 58), p(159, 82)],
-    [p(96, 37), p(97, 63), p(99, 40), p(102, 61)],
-  ]) {
-    const erased = eraseScratch(original, realistic, 720);
-    assert.equal(erased.length, 3);
-    assert.equal(erased[2], adjacent);
-  }
-  assert.equal(eraseScratch(original, scratch, 1700), original);
-  assert.equal(eraseScratch(original, scratch.slice(0, 3), 350), original);
-  assert.equal(
-    eraseScratch(
-      original,
-      scratch.map(({ x, y }) => p(x, y - 40)),
-      350,
-    ),
-    original,
-  );
-  assert.equal(
-    eraseScratch(
-      original,
-      [p(55, 41), p(65, 55), p(62, 42), p(75, 55), p(71, 42), p(85, 55)],
-      300,
-    ),
-    original,
-  );
-});
-
-test("scratching part of a word removes the word but keeps adjacent ink", () => {
-  const letter = (x: number, y: number): Stroke => ({
-    ...stroke,
-    id: uid(),
-    points: [
-      { x, y: y + 16, p: 0.5 },
-      { x: x + 4, y, p: 0.5 },
-      { x: x + 8, y: y + 16, p: 0.5 },
-    ],
-  });
-  const word = [letter(50, 40), letter(61, 40), letter(72, 40), letter(83, 40)];
-  const dot = { ...stroke, id: uid(), points: [{ x: 86, y: 31, p: 0.5 }] };
-  const adjacent = [letter(108, 40), letter(119, 40), letter(64, 65)];
-  const scratch = [
-    { x: 60, y: 47, p: 0.5 },
-    { x: 77, y: 50, p: 0.5 },
-    { x: 60, y: 51, p: 0.5 },
-    { x: 78, y: 54, p: 0.5 },
-  ];
-  assert.deepEqual(
-    eraseScratch([...word, dot, ...adjacent], scratch, 440),
-    adjacent,
   );
 });
 

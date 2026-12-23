@@ -8,7 +8,7 @@ import {
   Undo2,
 } from "lucide-react";
 import type { Tool } from "./Canvas";
-import { INK_NAMES, INK_PALETTE } from "./Sheets";
+import { INK_NAMES, INK_PALETTE } from "./palette";
 import { IconButton } from "./ui";
 
 const WIDTHS = [1.5, 2.5, 4];

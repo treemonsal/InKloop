@@ -50,7 +50,7 @@ const tools = [
   {
     name: "inkloop_set_task",
     description:
-      "Send a learning task from this chat into the active Inkloop notebook, or into a notebook_id from inkloop_get_workspace. Inkloop fills a blank page or creates a new page if the active page already has handwriting. The user must have Inkloop open online to receive it.",
+      "Send a learning task from this chat into the active Inkloop notebook, or into a notebook_id from inkloop_get_workspace. Inkloop adds it as a new page; the open page stays as it is. The user must have Inkloop open online to receive it.",
     inputSchema: {
       type: "object",
       properties: {
@@ -224,8 +224,9 @@ async function limitedBody(request, max) {
   }
   return buffer;
 }
+const stamp = (time) => String(Math.max(0, time)).padStart(13, "0");
 const eventKey = (prefix, { createdAt, id }) =>
-  prefix + "events/" + String(createdAt).padStart(13, "0") + "-" + id + ".json";
+  prefix + "events/" + stamp(createdAt) + "-" + id + ".json";
 async function event(bucket, prefix, payload) {
   const createdAt = Date.now(),
     id = crypto.randomUUID();
@@ -238,27 +239,28 @@ async function event(bucket, prefix, payload) {
 const EVENT_RETENTION_MS = 90 * 86400000;
 async function pruneEvents(bucket, prefix, now) {
   const start = prefix + "events/";
-  const cutoff =
-    start + String(Math.max(0, now - EVENT_RETENTION_MS)).padStart(13, "0");
+  const cutoff = start + stamp(now - EVENT_RETENTION_MS);
   const list = await bucket.list({ prefix: start, limit: 100 });
   for (const { key } of list.objects)
     if (key < cutoff) await bucket.delete(key);
 }
+// The cursor is the last key handed out. A key gets its time before the object
+// is written, so of two answers at once the earlier key can appear last, behind
+// the cursor, and would never arrive. Events wait until such a write is through.
+const SETTLE_MS = 3000;
 async function pendingEvents(bucket, prefix, after) {
   const start = prefix + "events/";
+  const settled = start + stamp(Date.now() - SETTLE_MS);
   const list = await bucket.list({
     prefix: start,
     startAfter: start + after,
     limit: 100,
   });
-  const objects = await Promise.all(
-    list.objects.map((o) => read(bucket, o.key)),
-  );
+  const keys = list.objects.map((o) => o.key).filter((key) => key < settled);
+  const objects = await Promise.all(keys.map((key) => read(bucket, key)));
   return {
     events: objects.filter(Boolean),
-    cursor: list.objects.length
-      ? list.objects.at(-1).key.slice(start.length)
-      : after,
+    cursor: keys.at(-1)?.slice(start.length) ?? after,
   };
 }
 const capabilities = { tools: {} };

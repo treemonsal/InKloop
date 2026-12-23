@@ -1,0 +1,319 @@
+/* Learning panel */
+.learning-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: calc(var(--bar) + 12px) 16px max(12px, env(safe-area-inset-bottom));
+  background: var(--surface);
+  box-shadow: -1px 0 0 var(--line);
+}
+.segmented {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 2px;
+  border-radius: 12px;
+  background: var(--raised);
+  flex-shrink: 0;
+}
+.segmented button {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--hit);
+  border-radius: 10px;
+  color: var(--text-2);
+  font-size: var(--fs-s);
+  font-weight: 600;
+  transition: color var(--t-state) ease;
+}
+.segmented button.selected {
+  color: var(--text);
+}
+.segmented-thumb {
+  position: absolute;
+  z-index: 0;
+  inset: 2px auto 2px 2px;
+  width: calc((100% - 4px) / 3);
+  border-radius: 10px;
+  background: var(--pressed);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  transform: translateX(calc(var(--tab, 0) * 100%));
+  transition: transform var(--t-enter) var(--ease-out);
+}
+.tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.panel-scroll {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -16px;
+  padding: 0 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.panel-content {
+  padding: 20px 0 8px;
+  animation: content-in var(--t-enter) var(--ease-out);
+}
+@keyframes content-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.reading {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.reading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-left: -4px;
+}
+.next-task h3,
+.submissions h3,
+.group h3 {
+  color: var(--text-2);
+  font-size: var(--fs-s);
+  font-weight: 600;
+}
+.rich-text {
+  width: 100%;
+  color: var(--text);
+  font-size: var(--fs-read);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.rich-text.plain {
+  white-space: pre-wrap;
+}
+.rich-text > :first-child {
+  margin-top: 0;
+}
+.rich-text > :last-child {
+  margin-bottom: 0;
+}
+.rich-text p,
+.rich-text ul,
+.rich-text ol {
+  margin: 0 0 0.7em;
+}
+.rich-text ul,
+.rich-text ol {
+  padding-left: 1.3em;
+  list-style: revert;
+}
+.rich-text h1,
+.rich-text h2,
+.rich-text h3 {
+  margin: 1em 0 0.4em;
+  font-size: var(--fs-l);
+  font-weight: 600;
+}
+.rich-text strong {
+  font-weight: 650;
+}
+.rich-text code,
+.rich-text pre {
+  border-radius: 6px;
+  background: var(--raised);
+  font-size: 0.9em;
+}
+.rich-text code {
+  padding: 1px 5px;
+}
+.rich-text pre {
+  padding: 10px 12px;
+  overflow-x: auto;
+}
+.rich-text table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0 0 0.8em;
+  font-size: var(--fs-m);
+  font-variant-numeric: tabular-nums;
+}
+.rich-text th,
+.rich-text td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.rich-text th {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.rich-text a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rich-text .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+}
+.edit-details[open] {
+  flex-basis: 100%;
+}
+.edit-details summary {
+  display: inline-flex;
+  gap: 6px;
+  padding: 0 4px;
+  align-items: center;
+  min-height: var(--hit);
+  color: var(--accent);
+  font-size: var(--fs-m);
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+.edit-details summary::-webkit-details-marker {
+  display: none;
+}
+.edit-details summary .lucide {
+  width: 18px;
+  height: 18px;
+}
+.edit-details textarea {
+  font-size: var(--fs-read);
+  width: 100%;
+  min-height: 9rem;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-field);
+  background: var(--raised);
+  line-height: 1.5;
+  resize: vertical;
+}
+.next-task {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.next-task .secondary {
+  margin-top: 4px;
+}
+.submissions {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+  padding: 20px 0 8px;
+  border-top: 1px solid var(--line);
+}
+.submissions ul {
+  display: grid;
+  gap: 2px;
+}
+.submission {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 12px;
+  border-radius: var(--r-field);
+  text-align: left;
+  transition: background-color var(--t-state) ease;
+}
+.submission.selected {
+  background: var(--raised);
+}
+.submission-name {
+  display: grid;
+  font-size: var(--fs-m);
+  font-weight: 600;
+}
+.submission-name small {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.submission-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: var(--fs-s);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.state .lucide {
+  width: 16px;
+  height: 16px;
+}
+.state-sent {
+  color: var(--text);
+}
+.state-failed {
+  color: var(--danger);
+}
+.state-answered {
+  color: var(--accent);
+}
+.panel-footer {
+  display: grid;
+  gap: 4px;
+  flex-shrink: 0;
+  margin: 0 -16px;
+  padding: 12px 16px 0;
+  border-top: 1px solid var(--line);
+}
+.chat-provider {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--fs-m);
+  font-weight: 500;
+}
+.chat-provider select {
+  min-width: 8rem;
+}
+.panel-footer .connection {
+  min-height: 28px;
+}
+.chat-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.chat-link a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--hit);
+  color: var(--accent);
+  font-size: var(--fs-m);
+  font-weight: 500;
+}
+.chat-link .lucide {
+  width: 18px;
+  height: 18px;
+}
+.learning-panel .empty {
+  padding: 40px 8px;
+}

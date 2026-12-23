@@ -1,0 +1,201 @@
+/* Drawers and scrims (compact panel, pages) */
+.scrim {
+  position: absolute;
+  z-index: 14;
+  inset: var(--bar) 0 0;
+  background: var(--scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-exit) ease;
+}
+.scrim.visible {
+  opacity: 1;
+  pointer-events: auto;
+  transition-duration: var(--t-enter);
+}
+.drawer {
+  position: absolute;
+  z-index: 15;
+  top: var(--bar);
+  bottom: 0;
+  left: 0;
+  width: min(320px, calc(100vw - 48px));
+  display: flex;
+  flex-direction: column;
+  padding: 8px 8px max(8px, env(safe-area-inset-bottom))
+    max(8px, env(safe-area-inset-left));
+  background: var(--surface);
+  box-shadow: 1px 0 0 var(--line);
+  touch-action: pan-y;
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition:
+    transform var(--t-exit) var(--ease-in),
+    visibility 0s linear var(--t-exit);
+}
+.drawer.visible {
+  transform: none;
+  visibility: visible;
+  box-shadow:
+    1px 0 0 var(--line),
+    var(--shadow);
+  transition:
+    transform var(--t-enter) var(--ease-out),
+    visibility 0s;
+}
+.drawer.dragging,
+.learning-panel.dragging {
+  transition: none !important;
+}
+.drawer-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 8px 12px;
+}
+.drawer-heading h2 {
+  font-size: var(--fs-l);
+  font-weight: 600;
+}
+.page-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+}
+.page-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 72px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  text-align: left;
+  transition: background-color var(--t-state) ease;
+}
+.page-row.selected {
+  background: var(--raised);
+}
+.page-row:not(.selected):active {
+  background: var(--raised);
+}
+.page-thumb {
+  width: 45px;
+  height: 60px;
+  border-radius: 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background-color: var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.page-row.selected .page-thumb {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.page-row-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.page-row-text strong {
+  font-size: var(--fs-m);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.page-row-text small {
+  display: flex;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.page-feedback {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Compact: portrait iPad and narrow windows */
+@media (max-width: 720px), (orientation: portrait) and (max-width: 1180px) {
+  .workspace.panel-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .learning-panel {
+    position: absolute;
+    z-index: 15;
+    top: var(--bar);
+    right: 0;
+    bottom: 0;
+    width: min(400px, calc(100vw - 48px));
+    padding-top: 12px;
+    box-shadow:
+      -1px 0 0 var(--line),
+      var(--shadow);
+    touch-action: pan-y;
+    transform: translateX(100%);
+    visibility: hidden;
+    transition:
+      transform var(--t-exit) var(--ease-in),
+      visibility 0s linear var(--t-exit);
+  }
+  .workspace.panel-open .learning-panel {
+    transform: none;
+    visibility: visible;
+    transition:
+      transform var(--t-enter) var(--ease-out),
+      visibility 0s;
+  }
+}
+@media (max-width: 1100px) {
+  .topbar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .back span,
+  .panel-toggle span {
+    display: none;
+  }
+  .back {
+    width: var(--hit);
+    padding: 0;
+  }
+  .panel-toggle {
+    width: var(--hit);
+    padding: 0;
+  }
+  .panel-toggle.has-feedback::after {
+    left: 28px;
+  }
+}
+@media (max-width: 760px) {
+  .title small {
+    display: none;
+  }
+  .status span {
+    display: none;
+  }
+}
+/* Very narrow windows: the tools move into a second, still translucent row. */
+@media (max-width: 640px) {
+  :root {
+    --bar: calc(108px + var(--top-clearance));
+  }
+  .topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 52px 52px;
+    align-content: center;
+  }
+  .ink-tools {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .submit-button {
+    width: var(--hit);
+    padding: 0;
+    font-size: 0;
+    gap: 0;
+  }
+}

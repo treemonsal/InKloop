@@ -1,0 +1,171 @@
+/* Buttons ----------------------------------------------------------------- */
+.primary,
+.secondary,
+.danger,
+.text-button,
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--hit);
+  font-size: var(--fs-m);
+  font-weight: 600;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    background-color var(--t-state) ease,
+    color var(--t-state) ease,
+    opacity var(--t-state) ease,
+    transform 240ms var(--ease-out);
+}
+.primary,
+.secondary,
+.danger {
+  padding: 0 16px;
+  border-radius: 999px;
+}
+.primary .lucide,
+.secondary .lucide,
+.danger .lucide,
+.text-button .lucide {
+  width: 18px;
+  height: 18px;
+}
+.primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.secondary {
+  background: var(--raised);
+  color: var(--text);
+}
+.danger {
+  background: var(--danger);
+  color: #fff;
+}
+.text-button {
+  padding: 0 4px;
+  color: var(--accent);
+  font-weight: 500;
+}
+.icon-button {
+  width: var(--hit);
+  flex-shrink: 0;
+  padding: 0;
+  border-radius: 999px;
+  color: var(--text);
+}
+.icon-button.active {
+  background: var(--raised);
+  color: var(--accent);
+}
+.icon-button.round {
+  background: var(--raised);
+}
+.block {
+  width: 100%;
+}
+:is(.primary, .secondary, .danger, .text-button, .icon-button):disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+:is(.primary, .secondary, .danger, .icon-button, .row-button):not(
+    :disabled
+  ):active {
+  transform: scale(0.96);
+  transition-duration:
+    var(--t-state), var(--t-state), var(--t-state), var(--t-press);
+}
+.secondary:not(:disabled):active,
+.icon-button:not(:disabled):active {
+  background: var(--pressed);
+}
+.text-button:not(:disabled):active {
+  opacity: 0.55;
+}
+@media (hover: hover) {
+  .icon-button:not(:disabled):hover {
+    background: var(--raised);
+  }
+  .secondary:not(:disabled):hover {
+    background: var(--pressed);
+  }
+}
+
+/* Fields ------------------------------------------------------------------ */
+.field,
+select {
+  min-height: var(--hit);
+  border: 1px solid var(--line);
+  border-radius: var(--r-field);
+  background: var(--raised);
+  color: var(--text);
+  /* Below 16 px Safari zooms the whole page when the field is tapped. */
+  font-size: var(--fs-read);
+}
+.field {
+  width: 100%;
+  padding: 10px 12px;
+  outline: none;
+}
+.field:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+.field::placeholder {
+  color: var(--text-3);
+}
+.field.large {
+  min-height: 11rem;
+  resize: vertical;
+  line-height: 1.5;
+}
+select {
+  padding: 0 32px 0 12px;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-2) 50%),
+    linear-gradient(-45deg, transparent 50%, var(--text-2) 50%);
+  background-position:
+    calc(100% - 17px) 50%,
+    calc(100% - 12px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+input[type="checkbox"][role="switch"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 51px;
+  height: 31px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--pressed);
+  cursor: pointer;
+  transition: background-color var(--t-state) ease;
+}
+input[type="checkbox"][role="switch"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.3);
+  transition: transform var(--t-enter) var(--ease-out);
+}
+input[type="checkbox"][role="switch"]:checked {
+  background: var(--accent);
+}
+input[type="checkbox"][role="switch"]:checked::after {
+  transform: translateX(20px);
+}
+.inline-error {
+  color: var(--danger);
+  font-size: var(--fs-s);
+}
