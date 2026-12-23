@@ -45,7 +45,7 @@ export function Library({
       <header className="library-bar">
         <span className="library-brand">
           <KlecksButton
-            size={52}
+            size={46}
             scene={shelfScene({
               hour: new Date().getHours(),
               unread: data.notebooks.reduce((sum, n) => sum + unread(n), 0),

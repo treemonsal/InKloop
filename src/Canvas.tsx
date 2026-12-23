@@ -14,6 +14,7 @@ import {
   displayInkColor,
   drawStroke,
   paintSvgStroke,
+  repaintAround,
 } from "./ink";
 export const WRITING_PAUSE_MS = 1500;
 
@@ -77,6 +78,7 @@ export default function InkCanvas({
     scratchStart = useRef<number | null>(null),
     frame = useRef(0),
     pendingInk = useRef(new Set<string>()),
+    unsmoothed = useRef<Stroke[]>([]),
     smoothingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
       undefined,
     ),
@@ -128,9 +130,12 @@ export default function InkCanvas({
   const paint = () => {
     const layer = committedLayer.current;
     const previous = painted.current;
+    const strokes = working.current;
     if (
       layer &&
-      (previous?.strokes !== working.current || previous.light !== light)
+      (previous?.strokes !== strokes ||
+        previous.light !== light ||
+        unsmoothed.current.length)
     ) {
       const ctx = layer.getContext("2d");
       if (ctx) {
@@ -142,16 +147,7 @@ export default function InkCanvas({
           0,
           0,
         );
-        const existing = previous?.strokes;
-        const append =
-          previous?.light === light &&
-          existing &&
-          existing.length <= working.current.length &&
-          existing.every((stroke, index) => working.current[index] === stroke);
-        if (!append) ctx.clearRect(0, 0, PAGE_W, PAGE_H);
-        const start = append ? existing.length : 0;
-        for (let i = start; i < working.current.length; i++) {
-          const stroke = working.current[i];
+        const draw = (stroke: Stroke) =>
           drawStroke(
             ctx,
             stroke,
@@ -159,8 +155,34 @@ export default function InkCanvas({
             displayInkColor(stroke.color, light),
             pendingInk.current.has(stroke.id),
           );
+        if (previous?.light !== light) {
+          ctx.clearRect(0, 0, PAGE_W, PAGE_H);
+          strokes.forEach(draw);
+        } else {
+          const before = previous.strokes;
+          const appended =
+            before.length <= strokes.length &&
+            before.every((stroke, index) => strokes[index] === stroke);
+          if (appended && !unsmoothed.current.length)
+            for (let i = before.length; i < strokes.length; i++)
+              draw(strokes[i]);
+          else {
+            const old = new Set(before),
+              now = new Set(strokes);
+            repaintAround(
+              ctx,
+              [
+                ...before.filter((stroke) => !now.has(stroke)),
+                ...strokes.filter((stroke) => !old.has(stroke)),
+                ...unsmoothed.current,
+              ],
+              strokes,
+              draw,
+            );
+          }
         }
-        painted.current = { strokes: working.current, light };
+        unsmoothed.current = [];
+        painted.current = { strokes, light };
       }
     }
     paintPenPreview();
@@ -310,8 +332,10 @@ export default function InkCanvas({
       clearTimeout(smoothingTimer.current);
       smoothingTimer.current = setTimeout(() => {
         if (pointer.current !== null) return;
+        unsmoothed.current = working.current.filter((stroke) =>
+          pendingInk.current.has(stroke.id),
+        );
         pendingInk.current.clear();
-        painted.current = null;
         draw.current();
       }, WRITING_PAUSE_MS);
     }

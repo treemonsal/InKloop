@@ -64,7 +64,10 @@ Object.defineProperty(globalThis, "BroadcastChannel", {
 });
 const no = () => {};
 const ctx = {
+  canvas: { width: 900, height: 1200 },
   clearRect: no,
+  rect: no,
+  clip: no,
   setTransform: no,
   save: no,
   restore: no,
@@ -429,7 +432,7 @@ test("four handwriting references replace the profile only after completion and 
         );
     });
     assert.ok(canvas.parentElement?.querySelector("canvas.paper-ink"));
-    await click(step === 3 ? "Schriftprofil speichern" : "Nächste Probe");
+    await click(step === 3 ? "Speichern" : "Weiter");
   }
   await act(async () => {
     await delay(450);

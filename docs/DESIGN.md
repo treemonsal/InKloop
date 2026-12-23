@@ -41,6 +41,15 @@ Eine einzige durchscheinende Schicht: die obere Leiste. Das Blatt läuft darunte
 
 Was hereinkommt, geht auf demselben Weg hinaus. Seitenleiste und Lernbereich folgen beim Wischen dem Finger und entscheiden nach Geschwindigkeit. Übergänge sind unterbrechbar und blockieren keine Eingabe. Bei reduzierter Bewegung gibt es Überblendungen statt Bewegung.
 
+## Klecks
+
+Klecks ist ein Tintentropfen, dessen Spitze eine Schlaufe schreibt (`src/Klecks.tsx`, `src/klecks.css`). Er zeigt etwas, das stimmt: Er jubelt bei neuem Feedback, schreibt, wenn eine Seite angefangen ist, schläft nach 23 Uhr und ist traurig, wenn nicht gespeichert wurde. Angetippt macht er etwas anderes.
+
+- Er steht im Regal, in leeren Ansichten, beim Laden, bei der Anmeldung, bei Fehlern und nach dem Abgeben. Nie auf der Schreibfläche.
+- Pro Ansicht höchstens eine Figur. Seine Farben gehören nur ihm, der Akzent der Oberfläche bleibt `--accent`.
+- Er tut nie so, als denke eine KI.
+- Bei reduzierter Bewegung steht er still.
+
 ## Zustände einer Abgabe
 
 | Zustand                    | Bedeutung                         |
@@ -49,6 +58,8 @@ Was hereinkommt, geht auf demselben Weg hinaus. Seitenleiste und Lernbereich fol
 | Abgegeben                  | an das ChatGPT-Plugin übertragen  |
 | Übertragung fehlgeschlagen | erneut senden möglich             |
 | Feedback erhalten          | Abschrift oder Feedback liegt vor |
+
+Blaue Punkte und das Schild im Regal zeigen nur ungelesene Antworten. Sobald eine Antwort auf dem Bildschirm war, verschwinden sie.
 
 Ein gespeicherter Chat-Link ist nur ein Link. Als verbunden gilt allein das erreichbare Plugin.
 

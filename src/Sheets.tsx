@@ -134,7 +134,7 @@ export function ProfileSheet({
             } else onSave(samples);
           }}
         >
-          {last ? "Schriftprofil speichern" : "Nächste Probe"}
+          {last ? "Speichern" : "Weiter"}
           {last ? <Check /> : <ArrowRight />}
         </button>
       </div>
