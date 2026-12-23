@@ -1240,22 +1240,27 @@ test("a toast acts on the page it was about, and notebooks can be renamed", asyn
   });
   d.notebooks[0].pages[0].strokes = [ink(100)];
   d.notebooks[0].pages.push({ ...newPage("Seite 2"), strokes: [ink(300)] });
+  Object.assign(d.notebooks[0], { name: "Geometrie", subject: "Geometrie" });
+  const bookId = d.notebooks[0].id;
   await saveData(d);
   const host = document.createElement("div");
   document.body.append(host);
   const app = createRoot(host);
   await act(async () => {
-    app.render(React.createElement(App));
-    await delay(80);
+    app.render(<App />);
+    await delay(60);
+  });
+  await act(async () => {
+    await delay(120);
   });
   const stored = async () => {
     await act(async () => {
-      await delay(400);
+      await delay(1000);
     });
-    return (await loadData())!.notebooks[0];
+    return (await loadData())!.notebooks.find((n) => n.id === bookId)!;
   };
   try {
-    await click("Mathematik");
+    await click("Geometrie");
     await click("Seitenoptionen");
     await click("Handschrift leeren");
     await click("Seiten");
@@ -1280,7 +1285,7 @@ test("a toast acts on the page it was about, and notebooks can be renamed", asyn
       ["Seite 1", "Seite 2", "Seite 2 (Kopie)"],
     );
     await click("Alle Lernhefte");
-    await click("Optionen für Mathematik");
+    await click("Optionen für Geometrie");
     const field = document.querySelector<HTMLInputElement>(
       '[aria-label="Name des Lernhefts"]',
     )!;
@@ -1296,7 +1301,7 @@ test("a toast acts on the page it was about, and notebooks can be renamed", asyn
         await delay(20);
       });
     await type("");
-    assert.equal((await stored()).name, "Mathematik");
+    assert.equal((await stored()).name, "Geometrie");
     await type("Mathe BM");
     book = await stored();
     assert.equal(book.name, "Mathe BM");

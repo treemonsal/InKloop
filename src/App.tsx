@@ -1066,8 +1066,8 @@ export default function App() {
                       <strong>{p.title}</strong>
                       <small>
                         {i + 1}
-                        {p.submissions.some((s) => s.feedback) && (
-                          <span className="page-feedback">Feedback</span>
+                        {p.submissions.some(isUnread) && (
+                          <span className="page-feedback">Neues Feedback</span>
                         )}
                       </small>
                     </span>
