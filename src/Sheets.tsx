@@ -18,6 +18,7 @@ import {
   Upload,
 } from "lucide-react";
 import InkCanvas from "./Canvas";
+import { Klecks } from "./Klecks";
 import {
   chatLink,
   MAX_TEXT_LENGTH,
@@ -32,6 +33,7 @@ import {
 } from "./model";
 import { download } from "./storage";
 import { IconButton, Modal } from "./ui";
+import { shortTime } from "./updates";
 
 export const INK_PALETTE = ["#f4f5f7", "#a9abb2", "#3976e8"];
 export const INK_NAMES = ["Weiss", "Grau", "Blau"];
@@ -132,7 +134,7 @@ export function ProfileSheet({
             } else onSave(samples);
           }}
         >
-          {last ? "Schriftprofil speichern" : "Nächste Probe"}
+          {last ? "Speichern" : "Weiter"}
           {last ? <Check /> : <ArrowRight />}
         </button>
       </div>
@@ -170,6 +172,67 @@ export function NewNotebookSheet({
           Erstellen
         </button>
       </form>
+    </Modal>
+  );
+}
+
+export function NotebookSheet({
+  notebook,
+  onClose,
+  onPatch,
+  onDelete,
+}: {
+  notebook: Notebook;
+  onClose: () => void;
+  onPatch: (patch: Partial<Notebook>) => void;
+  onDelete: () => void;
+}) {
+  const [name, setName] = useState(notebook.name);
+  return (
+    <Modal title="Lernheft" onClose={onClose}>
+      <input
+        className="field page-title"
+        value={name}
+        maxLength={150}
+        aria-label="Name des Lernhefts"
+        enterKeyHint="done"
+        onChange={(e) => {
+          setName(e.target.value);
+          // An empty field is a pause while typing, never a nameless notebook.
+          const next = e.target.value.trim();
+          if (!next) return;
+          onPatch({
+            name: next,
+            // The subject follows until it was set to something of its own.
+            ...(notebook.subject === notebook.name ? { subject: next } : {}),
+          });
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) onClose();
+        }}
+        onBlur={() => {
+          if (!name.trim()) setName(notebook.name);
+        }}
+      />
+      <Group>
+        <Row label="Sprache">
+          <select
+            aria-label="Sprache des Lernhefts"
+            value={notebook.language}
+            onChange={(e) =>
+              onPatch({ language: e.target.value as Notebook["language"] })
+            }
+          >
+            <option value="de">Deutsch</option>
+            <option value="en">English</option>
+          </select>
+        </Row>
+      </Group>
+      <Group>
+        <button className="row row-button danger-text" onClick={onDelete}>
+          <Trash2 /> Lernheft löschen
+        </button>
+      </Group>
     </Modal>
   );
 }
@@ -247,10 +310,7 @@ export function ImportSheet({
     <Modal title="Antwort übernehmen" onClose={onClose}>
       <p className="sheet-text muted">
         {submission
-          ? `Für Abgabe von ${new Date(submission.createdAt).toLocaleTimeString(
-              "de-CH",
-              { hour: "2-digit", minute: "2-digit" },
-            )}. `
+          ? `Für Abgabe von ${shortTime(submission.createdAt)}. `
           : ""}
         Den JSON-Block oder Text aus dem Chat einfügen.
       </p>
@@ -332,7 +392,7 @@ export function SubmitSheet({
     const file = new File([prepared.blob], fileName, { type: "image/png" });
     if (navigator.canShare?.({ files: [file] })) {
       navigator
-        .share({ files: [file], title: "Inkloop – Meine Lösung" })
+        .share({ files: [file], title: "Meine Lösung aus Inkloop" })
         .catch((e) => {
           if (e.name !== "AbortError")
             notify("Teilen fehlgeschlagen. Speichere das Bild.", "error");
@@ -434,9 +494,12 @@ export function SubmitSheet({
               readOnly
             />
           )}
-          <p className="sheet-text muted">
-            Das Feedback erscheint danach im Lernbereich.
-          </p>
+          <div className="sheet-klecks">
+            <Klecks scene="cheer" size={64} />
+            <p className="sheet-text muted">
+              Das Feedback erscheint danach im Lernbereich.
+            </p>
+          </div>
           <details className="disclosure">
             <summary>Manuell übergeben</summary>
             {manual}

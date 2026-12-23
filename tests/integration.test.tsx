@@ -64,7 +64,10 @@ Object.defineProperty(globalThis, "BroadcastChannel", {
 });
 const no = () => {};
 const ctx = {
+  canvas: { width: 900, height: 1200 },
   clearRect: no,
+  rect: no,
+  clip: no,
   setTransform: no,
   save: no,
   restore: no,
@@ -429,7 +432,7 @@ test("four handwriting references replace the profile only after completion and 
         );
     });
     assert.ok(canvas.parentElement?.querySelector("canvas.paper-ink"));
-    await click(step === 3 ? "Schriftprofil speichern" : "Nächste Probe");
+    await click(step === 3 ? "Speichern" : "Weiter");
   }
   await act(async () => {
     await delay(450);
@@ -800,9 +803,11 @@ test("the library opens first and each notebook remembers its last page", async 
       "Wirtschaft & Recht",
     ]) {
       await click("Optionen für " + name);
+      await click("Lernheft löschen");
       await click("Abbrechen");
       assert.ok(document.querySelector(`[aria-label="${name}"]`));
       await click("Optionen für " + name);
+      await click("Lernheft löschen");
       await click("Lernheft löschen");
     }
     await act(async () => {
@@ -932,5 +937,379 @@ test("a failed upload is shown as failed, not as local or sent, and can be retri
     host.remove();
     globalThis.fetch = originalFetch;
     globalThis.FormData = originalFormData;
+  }
+});
+
+/** Opens the notebook "Mathematik" of a fresh app for a test that writes. */
+const openNotebookApp = async (d = initialData()) => {
+  await saveData(d);
+  const host = document.body.appendChild(document.createElement("div"));
+  const app = createRoot(host);
+  await act(async () => {
+    app.render(<App />);
+  });
+  await act(async () => {
+    await delay(80);
+  });
+  await click("Mathematik");
+  const canvas = () => document.querySelector('[data-testid="ink-canvas"]')!;
+  const pen = (type: string, x: number, y: number, pointerId = 1) =>
+    canvas().dispatchEvent(
+      new window.PointerEvent(type, {
+        pointerId,
+        pointerType: "pen",
+        button: 0,
+        clientX: x,
+        clientY: y,
+        pressure: 0.6,
+        bubbles: true,
+      }),
+    );
+  return {
+    canvas,
+    pen,
+    stroke: (y: number, pointerId = 1) =>
+      act(async () => {
+        pen("pointerdown", 80, y, pointerId);
+        pen("pointermove", 120, y + 4, pointerId);
+        pen("pointerup", 160, y, pointerId);
+      }),
+    close: async () => {
+      await act(async () => {
+        app.unmount();
+      });
+      host.remove();
+    },
+  };
+};
+
+test("saving reconnects after Safari dropped the database connection", async () => {
+  const d = initialData();
+  const original = IDBDatabase.prototype.transaction;
+  let live: IDBDatabase | undefined;
+  IDBDatabase.prototype.transaction = function (...args) {
+    live = this;
+    return original.apply(this, args);
+  };
+  try {
+    await saveData(d, "dropped");
+    live!.close();
+    const next = { ...d, bridgeCursor: "after-drop" };
+    await saveData(next, "dropped", d);
+    live!.close();
+    assert.equal((await loadData("dropped"))!.bridgeCursor, "after-drop");
+  } finally {
+    IDBDatabase.prototype.transaction = original;
+  }
+});
+
+test("a failed save is repeated without another edit", async () => {
+  const app = await openNotebookApp();
+  const original = IDBDatabase.prototype.transaction;
+  try {
+    await act(async () => {
+      await delay(400);
+    });
+    IDBDatabase.prototype.transaction = () => {
+      throw new DOMException("full", "QuotaExceededError");
+    };
+    await app.stroke(150);
+    await act(async () => {
+      await delay(1700);
+    });
+    assert.ok(document.body.textContent?.includes("Nicht gespeichert"));
+    IDBDatabase.prototype.transaction = original;
+    await act(async () => {
+      await delay(3300);
+    });
+    assert.equal((await loadData())!.notebooks[0].pages[0].strokes.length, 1);
+    assert.ok(!document.body.textContent?.includes("Nicht gespeichert"));
+  } finally {
+    IDBDatabase.prototype.transaction = original;
+    await app.close();
+  }
+});
+
+test("writing without a pause is still saved every few seconds", async () => {
+  const app = await openNotebookApp();
+  try {
+    for (let i = 0; i < 18; i++) {
+      await app.stroke(100 + i * 20, i + 1);
+      await act(async () => {
+        await delay(320);
+      });
+    }
+    const saved = (await loadData())!.notebooks[0].pages[0].strokes.length;
+    assert.ok(saved >= 10, `${saved} of 18 strokes saved while writing`);
+  } finally {
+    await app.close();
+  }
+});
+
+test("a stroke in progress is saved when the app goes to the background", async () => {
+  const app = await openNotebookApp();
+  const visibility = (value: string) => {
+    Object.defineProperty(document, "visibilityState", {
+      value,
+      configurable: true,
+    });
+    document.dispatchEvent(
+      new window.Event("visibilitychange", {
+        bubbles: true,
+      }) as unknown as Event,
+    );
+  };
+  try {
+    await act(async () => {
+      app.pen("pointerdown", 80, 150);
+      app.pen("pointermove", 120, 160);
+      app.pen("pointermove", 170, 150);
+      visibility("hidden");
+      await delay(80);
+    });
+    const strokes = async () =>
+      (await loadData())!.notebooks[0].pages[0].strokes;
+    assert.equal((await strokes()).length, 1);
+    assert.equal((await strokes())[0].points.length, 3);
+    await act(async () => {
+      visibility("visible");
+      app.pen("pointermove", 200, 150);
+      app.pen("pointerup", 200, 150);
+      await delay(1700);
+    });
+    assert.equal((await strokes()).length, 1, "no second copy after returning");
+  } finally {
+    visibility("visible");
+    await app.close();
+  }
+});
+
+test("a contact whose end was swallowed does not block later strokes", async () => {
+  const app = await openNotebookApp();
+  const finger = (type: string, pointerId: number, x: number, y: number) =>
+    app.canvas().dispatchEvent(
+      new window.PointerEvent(type, {
+        pointerId,
+        pointerType: "touch",
+        isPrimary: true,
+        button: 0,
+        clientX: x,
+        clientY: y,
+        pressure: 0.5,
+        bubbles: true,
+      }),
+    );
+  const count = async () => {
+    await act(async () => {
+      await delay(1700);
+    });
+    return (await loadData())!.notebooks[0].pages[0].strokes.length;
+  };
+  try {
+    await act(async () => {
+      app.pen("pointerdown", 80, 150, 1);
+      app.pen("pointermove", 120, 160, 1);
+    });
+    await app.stroke(300, 2);
+    await app.stroke(400, 3);
+    assert.equal(await count(), 3, "pen");
+    await act(async () => {
+      finger("pointerdown", 11, 80, 600);
+      finger("pointermove", 11, 120, 610);
+      finger("pointerdown", 12, 80, 700);
+      finger("pointermove", 12, 120, 710);
+      finger("pointerup", 12, 150, 720);
+    });
+    assert.equal(await count(), 5, "finger");
+  } finally {
+    await app.close();
+  }
+});
+
+test("a second window neither overwrites nor discards handwriting", async () => {
+  const { mapPage } = await import("../src/updates");
+  const ink = (id: string) => ({
+    id,
+    tool: "pen" as const,
+    color: "#f4f5f7",
+    width: 2.5,
+    points: [{ x: 5, y: 5, p: 0.5 }],
+  });
+  const channels: { onmessage: ((e: unknown) => void) | null }[] = [];
+  Object.defineProperty(globalThis, "BroadcastChannel", {
+    value: class {
+      onmessage = null;
+      constructor() {
+        channels.push(this);
+      }
+      postMessage() {}
+      close() {}
+    },
+    configurable: true,
+  });
+  const app = await openNotebookApp();
+  try {
+    await act(async () => {
+      await delay(450);
+    });
+    // The other window opens now and writes on the second notebook.
+    const theirs = (await loadData())!;
+    await app.stroke(150);
+    await act(async () => {
+      app.pen("pointerdown", 80, 300);
+      app.pen("pointermove", 120, 310);
+      const [, book] = theirs.notebooks;
+      await saveData(
+        mapPage(theirs, book.id, book.pages[0].id, (p) => ({
+          ...p,
+          strokes: [ink("from-the-other-window")],
+        })),
+        "workspace",
+        theirs,
+      );
+      for (const channel of channels) channel.onmessage?.({});
+      await delay(20);
+    });
+    assert.ok(document.body.textContent?.includes("anderen Fenster geändert"));
+    await act(async () => {
+      await delay(1700);
+    });
+    const saved = (await loadData())!;
+    assert.equal(
+      saved.notebooks[1].pages[0].strokes[0]?.id,
+      "from-the-other-window",
+    );
+    assert.equal(saved.notebooks[0].pages[0].strokes.length, 2);
+  } finally {
+    Object.defineProperty(globalThis, "BroadcastChannel", {
+      value: undefined,
+      configurable: true,
+    });
+    await app.close();
+  }
+});
+
+test("the first save of a fresh window keeps what another window stored", async () => {
+  await loadData();
+  await new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open("inkloop-v1", 2);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction("data", "readwrite");
+      tx.objectStore("data").delete("workspace");
+      tx.oncomplete = () => {
+        open.result.close();
+        resolve();
+      };
+    };
+  });
+  const host = document.body.appendChild(document.createElement("div"));
+  const app = createRoot(host);
+  try {
+    await act(async () => {
+      app.render(<App />);
+      await delay(60);
+    });
+    const theirs = initialData();
+    await saveData(theirs);
+    await act(async () => {
+      await delay(600);
+    });
+    const ids = (await loadData())!.notebooks.map((n) => n.id);
+    assert.ok(theirs.notebooks.every((n) => ids.includes(n.id)));
+  } finally {
+    await act(async () => {
+      app.unmount();
+    });
+    host.remove();
+  }
+});
+
+test("a toast acts on the page it was about, and notebooks can be renamed", async () => {
+  const d = initialData();
+  const { newPage } = await import("../src/model");
+  const ink = (x: number) => ({
+    id: crypto.randomUUID(),
+    tool: "pen" as const,
+    color: "#f4f5f7",
+    width: 2.5,
+    points: [
+      { x, y: 100, p: 0.5 },
+      { x: x + 80, y: 140, p: 0.5 },
+    ],
+  });
+  d.notebooks[0].pages[0].strokes = [ink(100)];
+  d.notebooks[0].pages.push({ ...newPage("Seite 2"), strokes: [ink(300)] });
+  Object.assign(d.notebooks[0], { name: "Geometrie", subject: "Geometrie" });
+  const bookId = d.notebooks[0].id;
+  await saveData(d);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const app = createRoot(host);
+  await act(async () => {
+    app.render(<App />);
+    await delay(60);
+  });
+  await act(async () => {
+    await delay(120);
+  });
+  const stored = async () => {
+    await act(async () => {
+      await delay(1000);
+    });
+    return (await loadData())!.notebooks.find((n) => n.id === bookId)!;
+  };
+  try {
+    await click("Geometrie");
+    await click("Seitenoptionen");
+    await click("Handschrift leeren");
+    await click("Seiten");
+    const second = [
+      ...document.querySelectorAll<HTMLButtonElement>(".page-row"),
+    ].find((b) => b.textContent?.includes("Seite 2"))!;
+    await act(async () => {
+      second.click();
+      await delay(20);
+    });
+    await click("Rückgängig");
+    let book = await stored();
+    assert.deepEqual(
+      book.pages.map((p) => p.strokes.length),
+      [1, 1],
+    );
+    await click("Seitenoptionen");
+    await click("Seite duplizieren");
+    book = await stored();
+    assert.deepEqual(
+      book.pages.map((p) => p.title),
+      ["Seite 1", "Seite 2", "Seite 2 (Kopie)"],
+    );
+    await click("Alle Lernhefte");
+    await click("Optionen für Geometrie");
+    const field = document.querySelector<HTMLInputElement>(
+      '[aria-label="Name des Lernhefts"]',
+    )!;
+    const type = (value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(
+          window.HTMLInputElement.prototype,
+          "value",
+        )!.set!.call(field, value);
+        field.dispatchEvent(
+          new window.Event("input", { bubbles: true }) as never,
+        );
+        await delay(20);
+      });
+    await type("");
+    assert.equal((await stored()).name, "Geometrie");
+    await type("Mathe BM");
+    book = await stored();
+    assert.equal(book.name, "Mathe BM");
+    assert.equal(book.subject, "Mathe BM");
+  } finally {
+    await act(async () => {
+      app.unmount();
+    });
+    host.remove();
   }
 });

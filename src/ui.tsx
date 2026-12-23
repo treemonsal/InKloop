@@ -1,5 +1,6 @@
 import {
   lazy,
+  memo,
   Suspense,
   useEffect,
   useId,
@@ -20,7 +21,17 @@ import {
 import type { Stroke, SubmissionState } from "./model";
 import { thumbnail } from "./ink";
 
-const MarkdownText = lazy(() => import("./RichText"));
+// Memoised: the open panel must not parse Markdown again after every stroke.
+// If the chunk cannot be loaded the plain text stays readable.
+const MarkdownText = memo(
+  lazy(() =>
+    import("./RichText").catch(() => ({
+      default: ({ text }: { text: string }) => (
+        <div className="rich-text plain">{text}</div>
+      ),
+    })),
+  ),
+);
 
 export function IconButton({
   label,
@@ -50,10 +61,6 @@ export function IconButton({
       {children}
     </button>
   );
-}
-
-export function Logo({ size = 28 }: { size?: number }) {
-  return <img src="./icon.svg" alt="" width={size} height={size} />;
 }
 
 const reducedMotion = () =>

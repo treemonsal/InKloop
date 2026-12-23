@@ -2,13 +2,13 @@ import {
   ChevronRight,
   Fingerprint,
   MoreHorizontal,
-  NotebookPen,
   Plus,
   Settings2,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import type { AppData, Notebook, Page } from "./model";
-import { IconButton, Logo, Miniature } from "./ui";
+import { KlecksButton, shelfScene } from "./Klecks";
+import { isUnread, type AppData, type Notebook, type Page } from "./model";
+import { IconButton, Miniature } from "./ui";
 import { lastEdited } from "./updates";
 
 export function Library({
@@ -34,12 +34,8 @@ export function Library({
   onProfile: () => void;
   onSettings: () => void;
 }) {
-  const answered = (n: Notebook) =>
-    n.pages.reduce(
-      (sum, p) =>
-        sum + p.submissions.filter((s) => s.feedback || s.transcription).length,
-      0,
-    );
+  const unread = (n: Notebook) =>
+    n.pages.reduce((sum, p) => sum + p.submissions.filter(isUnread).length, 0);
   const resume =
     notebook &&
     page &&
@@ -48,7 +44,17 @@ export function Library({
     <main className="library">
       <header className="library-bar">
         <span className="library-brand">
-          <Logo /> Inkloop
+          <KlecksButton
+            size={46}
+            scene={shelfScene({
+              hour: new Date().getHours(),
+              unread: data.notebooks.reduce((sum, n) => sum + unread(n), 0),
+              trouble: !!banner,
+              notebooks: data.notebooks.length,
+              started: !!resume,
+            })}
+          />
+          Inkloop
         </span>
         <span className="bar-group">
           <IconButton label="Deine Handschrift" onClick={onProfile}>
@@ -85,7 +91,6 @@ export function Library({
         )}
         {!data.notebooks.length && (
           <div className="empty">
-            <NotebookPen strokeWidth={1.5} />
             <p>Keine Lernhefte</p>
             <button className="primary" onClick={onCreate}>
               <Plus /> Lernheft erstellen
@@ -98,7 +103,7 @@ export function Library({
               n.id === notebook?.id && page
                 ? page
                 : (n.pages.find((p) => p.id === n.lastPageId) ?? n.pages[0]);
-            const count = answered(n);
+            const count = unread(n);
             return (
               <li key={n.id}>
                 <button
@@ -113,7 +118,9 @@ export function Library({
                     <Miniature strokes={preview.strokes} />
                     {count > 0 && (
                       <span className="notebook-badge">
-                        {count} {count === 1 ? "Feedback" : "Feedbacks"}
+                        {count === 1
+                          ? "Neues Feedback"
+                          : `${count} neue Feedbacks`}
                       </span>
                     )}
                   </span>

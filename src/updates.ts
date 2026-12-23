@@ -53,6 +53,140 @@ export function mapSubmission(
   }));
 }
 
+const same = (a: unknown, b: unknown) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
+/** The own change wins; what this window left alone comes from the other. */
+const pick = <T>(mine: T, base: T | undefined, theirs: T) =>
+  same(mine, base) ? theirs : mine;
+
+/**
+ * Three-way merge by id. An entry only disappears if one window removed it and
+ * the other one left it alone.
+ */
+function mergeList<T extends { id: string }>(
+  mine: T[],
+  base: T[],
+  theirs: T[],
+  both: (mine: T, base: T | undefined, theirs: T) => T,
+) {
+  const before = new Map(base.map((x) => [x.id, x]));
+  const other = new Map(theirs.map((x) => [x.id, x]));
+  const own = new Set(mine.map((x) => x.id));
+  const touched = (x: T) =>
+    !before.has(x.id) || !same(x, before.get(x.id) as T);
+  return [
+    ...mine.flatMap((x) => {
+      const there = other.get(x.id);
+      if (!there) return touched(x) ? [x] : [];
+      return [touched(x) ? both(x, before.get(x.id), there) : there];
+    }),
+    ...theirs.filter((x) => !own.has(x.id) && touched(x)),
+  ];
+}
+
+const mergeSubmission = (
+  mine: Submission,
+  base: Submission | undefined,
+  theirs: Submission,
+): Submission => ({
+  ...mine,
+  transcription: pick(
+    mine.transcription,
+    base?.transcription,
+    theirs.transcription,
+  ),
+  feedback: pick(mine.feedback, base?.feedback, theirs.feedback),
+  nextTask: pick(mine.nextTask, base?.nextTask, theirs.nextTask),
+  handoff: pick(mine.handoff, base?.handoff, theirs.handoff),
+});
+
+const mergePage = (mine: Page, base: Page | undefined, theirs: Page): Page => ({
+  ...mine,
+  title: pick(mine.title, base?.title, theirs.title),
+  task: pick(mine.task, base?.task, theirs.task),
+  paper: pick(mine.paper, base?.paper, theirs.paper),
+  language: pick(mine.language, base?.language, theirs.language),
+  strokes: mergeList(
+    mine.strokes,
+    base?.strokes ?? [],
+    theirs.strokes,
+    (stroke) => stroke,
+  ),
+  submissions: mergeList(
+    mine.submissions,
+    base?.submissions ?? [],
+    theirs.submissions,
+    mergeSubmission,
+  ),
+  updatedAt: Math.max(mine.updatedAt, theirs.updatedAt),
+});
+
+function mergeNotebook(
+  mine: Notebook,
+  base: Notebook | undefined,
+  theirs: Notebook,
+): Notebook {
+  const pages = mergeList(
+    mine.pages,
+    base?.pages ?? [],
+    theirs.pages,
+    mergePage,
+  );
+  return {
+    ...mine,
+    name: pick(mine.name, base?.name, theirs.name),
+    subject: pick(mine.subject, base?.subject, theirs.subject),
+    language: pick(mine.language, base?.language, theirs.language),
+    chatUrl: pick(mine.chatUrl, base?.chatUrl, theirs.chatUrl),
+    claudeUrl: pick(mine.claudeUrl, base?.claudeUrl, theirs.claudeUrl),
+    pages: pages.length ? pages : mine.pages,
+  };
+}
+
+/**
+ * Combines this window's data with what another window saved since `base`, the
+ * last state both had in common. Handwriting of either side is never dropped.
+ */
+export function mergeWindows(
+  mine: AppData,
+  base: AppData,
+  theirs: AppData,
+): AppData {
+  const before = new Map(base.notebooks.map((n) => [n.id, n]));
+  const other = new Map(theirs.notebooks.map((n) => [n.id, n]));
+  const own = new Set(mine.notebooks.map((n) => n.id));
+  const notebooks = [
+    ...mine.notebooks.map((n) => {
+      const there = other.get(n.id);
+      if (!there) return n;
+      return n === before.get(n.id)
+        ? there
+        : mergeNotebook(n, before.get(n.id), there);
+    }),
+    ...theirs.notebooks.filter(
+      (n) => !own.has(n.id) && !same(n, before.get(n.id)),
+    ),
+  ];
+  // Cursors start with the time, so the later one covers both windows.
+  const bridgeCursor = [mine.bridgeCursor, theirs.bridgeCursor]
+    .filter((cursor) => cursor !== undefined)
+    .sort()
+    .at(-1);
+  const active =
+    notebooks.find((n) => n.id === mine.activeNotebook) ?? notebooks[0];
+  const page =
+    active?.pages.find((p) => p.id === mine.activePage) ?? active?.pages[0];
+  return {
+    ...mine,
+    ...(bridgeCursor === undefined ? {} : { bridgeCursor }),
+    samples: pick(mine.samples, base.samples, theirs.samples),
+    settings: pick(mine.settings, base.settings, theirs.settings),
+    notebooks,
+    activeNotebook: active?.id ?? "",
+    activePage: page?.id ?? "",
+  };
+}
+
 type BridgeNews = {
   responses: BridgeEvent[];
   tasks: BridgeEvent[];
@@ -95,6 +229,7 @@ export function applyBridgeEvents(
         transcription: event.transcription || "",
         feedback: event.feedback || "",
         nextTask: event.nextTask || "",
+        seen: false,
       }));
     if (event.type === "task" && event.task)
       next = receiveTask(
@@ -120,4 +255,18 @@ export function lastEdited(n: Notebook, now = Date.now()) {
     day: "numeric",
     month: "short",
   });
+}
+
+/** Time for today, date and time for anything older. */
+export function shortTime(t: number, now = Date.now()) {
+  const clock = new Date(t).toLocaleTimeString("de-CH", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  if (new Date(t).toDateString() === new Date(now).toDateString()) return clock;
+  const day = new Date(t).toLocaleDateString("de-CH", {
+    day: "numeric",
+    month: "short",
+  });
+  return `${day}, ${clock}`;
 }

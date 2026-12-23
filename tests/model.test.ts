@@ -5,6 +5,9 @@ import {
   parseBackup,
   validateData,
   receiveTask,
+  isUnread,
+  newPage,
+  nextPageTitle,
   parseResponse,
   chatLink,
   eraseAt,
@@ -270,4 +273,228 @@ test("backups from older versions keep loading and drop unused fields", () => {
   assert.equal("theme" in data.settings, false);
   assert.equal("touchWriting" in data.settings, false);
   assert.ok(data.notebooks.every((n) => !("color" in n)));
+});
+
+test("the hosted app opens the last verified notebooks without a connection", async () => {
+  const store = () => {
+    const values = new Map<string, string>();
+    return {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      removeItem: (key: string) => void values.delete(key),
+    };
+  };
+  const define = (name: string, value: unknown) =>
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+  define("window", { location: { hostname: "inkloop.example" } });
+  define("localStorage", store());
+  define("sessionStorage", store());
+  define("navigator", { onLine: true });
+  const { browserWorkspace } = await import("../src/bridge.ts");
+  const originalFetch = globalThis.fetch;
+  const workspace = "account-" + "a".repeat(64);
+  const network = (reply: () => Response) => {
+    // Every start of the installed app begins with an empty session.
+    define("sessionStorage", store());
+    globalThis.fetch = (async () => reply()) as typeof fetch;
+  };
+  const fail = () => {
+    throw new TypeError("Load failed");
+  };
+  try {
+    network(fail);
+    await assert.rejects(browserWorkspace(true), "never verified");
+    network(() => Response.json({ workspace }));
+    assert.equal(await browserWorkspace(true), workspace);
+
+    define("navigator", { onLine: false });
+    network(fail);
+    assert.equal(await browserWorkspace(true), workspace, "flight mode");
+    define("navigator", { onLine: true });
+    network(fail);
+    assert.equal(await browserWorkspace(true), workspace, "dead Wi-Fi");
+    network(() => new Response("<html>Login</html>"));
+    assert.equal(await browserWorkspace(true), workspace, "captive portal");
+    network(() => new Response("", { status: 503 }));
+    assert.equal(await browserWorkspace(true), workspace, "server outage");
+
+    // Signing out still locks the notebooks, also for the next offline start.
+    network(() => new Response("", { status: 401 }));
+    assert.equal(await browserWorkspace(true), null);
+    define("navigator", { onLine: false });
+    network(fail);
+    assert.equal(await browserWorkspace(true), null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("two windows keep the handwriting of both", async () => {
+  const { mergeWindows, mapPage } = await import("../src/updates.ts");
+  const ink = (id: string): Stroke => ({ ...stroke, id });
+  const base = initialData();
+  const [book, other] = base.notebooks;
+  const [page] = book.pages;
+  book.pages.push({ ...structuredClone(page), id: "second", title: "Seite 2" });
+  book.pages.push({ ...structuredClone(page), id: "third", title: "Seite 3" });
+  page.strokes = [ink("a"), ink("b"), ink("c")];
+  page.submissions = [
+    {
+      id: "answer",
+      createdAt: 1,
+      strokes: [ink("a")],
+      task: "",
+      transcription: "",
+      feedback: "",
+      nextTask: "",
+    },
+  ];
+  // This window erases "a" and adds "mine"; the other one is read from disk.
+  const mine = mapPage(base, book.id, page.id, (p) => ({
+    ...p,
+    task: "Meine Aufgabe",
+    strokes: [...p.strokes.slice(1), ink("mine")],
+  }));
+  const theirs = structuredClone(base);
+  theirs.bridgeCursor = "0000000000002-x.json";
+  theirs.notebooks[0].pages[0].strokes = [ink("a"), ink("b"), ink("theirs")];
+  theirs.notebooks[0].pages[0].submissions[0].feedback = "Gut.";
+  theirs.notebooks[0].pages[0].title = "Bilanz";
+  theirs.notebooks[0].pages[1].strokes = [ink("elsewhere")];
+  theirs.notebooks[0].pages.splice(2, 1);
+  theirs.notebooks[0].pages.push({
+    ...structuredClone(page),
+    id: "new",
+    submissions: [],
+  });
+  theirs.notebooks[1].pages[0].strokes = [ink("other-book")];
+  theirs.notebooks.push({
+    ...structuredClone(other),
+    id: "new-book",
+    pages: [{ ...structuredClone(page), id: "new-page", submissions: [] }],
+  });
+
+  const merged = validateData(mergeWindows(mine, base, theirs));
+  const [first, second, ...rest] = merged.notebooks[0].pages;
+  assert.deepEqual(
+    first.strokes.map((s) => s.id),
+    ["b", "mine", "theirs"],
+  );
+  assert.equal(first.task, "Meine Aufgabe");
+  assert.equal(first.title, "Bilanz");
+  assert.equal(first.submissions[0].feedback, "Gut.");
+  assert.equal(second.strokes[0].id, "elsewhere");
+  assert.deepEqual(
+    rest.map((p) => p.id),
+    ["new"],
+  );
+  assert.equal(merged.notebooks[1].pages[0].strokes[0].id, "other-book");
+  assert.equal(merged.notebooks[3].id, "new-book");
+  assert.equal(merged.bridgeCursor, "0000000000002-x.json");
+
+  // Opposite deletions never leave a notebook without a page.
+  const left = {
+    ...base,
+    notebooks: base.notebooks.map((n, i) =>
+      i ? n : { ...n, pages: n.pages.slice(0, 1) },
+    ),
+  };
+  const right = structuredClone(base);
+  right.notebooks[0].pages = right.notebooks[0].pages.slice(1);
+  validateData(mergeWindows(left, base, right));
+});
+
+test("new pages never reuse a name that is still taken", () => {
+  const pages = ["Seite 1", "Seite 3"].map((t) => newPage(t));
+  assert.equal(nextPageTitle(pages), "Seite 4");
+  assert.equal(nextPageTitle([]), "Seite 1");
+});
+test("an answer is new until it was opened, and again after a newer one", async () => {
+  const { applyBridgeEvents, shortTime } = await import("../src/updates.ts");
+  const d = initialData();
+  const page = d.notebooks[1].pages[0];
+  const s: Submission = {
+    id: uid(),
+    createdAt: Date.now(),
+    strokes: [],
+    task: "",
+    transcription: "",
+    feedback: "gut",
+    nextTask: "",
+    seen: true,
+  };
+  page.submissions = [s];
+  assert.equal(isUnread(s), false);
+  const next = applyBridgeEvents(
+    d,
+    [
+      {
+        type: "response",
+        id: "e1",
+        pageId: page.id,
+        submissionId: s.id,
+        feedback: "besser",
+      } as never,
+    ],
+    "c1",
+  );
+  assert.equal(isUnread(next.notebooks[1].pages[0].submissions[0]), true);
+  assert.ok(validateData(next));
+  const now = new Date(2026, 11, 23, 8, 5).getTime();
+  assert.equal(shortTime(now, now), "08:05");
+  assert.match(shortTime(now - 2 * 86400000, now), /^21\. Dez\.?, 08:05$/);
+});
+test("Klecks shows what is true on the shelf", async () => {
+  const { shelfScene } = await import("../src/Klecks.tsx");
+  const calm = {
+    hour: 14,
+    unread: 0,
+    trouble: false,
+    notebooks: 3,
+    started: true,
+  };
+  assert.equal(shelfScene(calm), "write");
+  assert.equal(shelfScene({ ...calm, hour: 23 }), "sleep");
+  assert.equal(shelfScene({ ...calm, hour: 23, unread: 1 }), "cheer");
+  assert.equal(shelfScene({ ...calm, unread: 1, trouble: true }), "sad");
+  assert.equal(shelfScene({ ...calm, notebooks: 0, started: false }), "wave");
+});
+test("erasing and smoothing redraw only the ink nearby", async () => {
+  const { repaintAround } = await import("../src/ink.ts");
+  const at = (x: number, y: number): Stroke => ({
+    ...stroke,
+    id: `${x}/${y}`,
+    points: [
+      { x, y, p: 0.5 },
+      { x: x + 20, y: y + 20, p: 0.5 },
+    ],
+  });
+  let cleared: number[] = [];
+  const ctx = new Proxy(
+    {
+      canvas: { width: 1800, height: 2400 },
+      clearRect: (...area: number[]) => (cleared = area),
+    } as Record<string, unknown>,
+    { get: (target, name: string) => target[name] ?? (() => {}) },
+  ) as unknown as CanvasRenderingContext2D;
+  const near = at(110, 110),
+    far = at(600, 900);
+  const drawn: Stroke[] = [];
+  repaintAround(ctx, [at(100, 100)], [near, far], (s) => drawn.push(s));
+  assert.deepEqual(drawn, [near]);
+  assert.ok(cleared.every(Number.isInteger));
+  const [left, top, width, height] = cleared;
+  assert.ok(
+    left < 200 && top < 200 && left + width > 240 && top + height > 240,
+  );
+});
+test("an answer is recognised with text around its JSON block", () => {
+  const json = '{"transcription":"x = 5","feedback":"gut {fast}"}';
+  const want = { transcription: "x = 5", feedback: "gut {fast}", nextTask: "" };
+  for (const raw of [
+    "Klar, hier:\n\n```json\n" + json + "\n```\nViel Erfolg!",
+    "Hier ist es: " + json + " Fertig.",
+  ])
+    assert.deepEqual(parseResponse(raw), want);
+  assert.equal(parseResponse("Nur {Text}").feedback, "Nur {Text}");
 });

@@ -273,7 +273,8 @@ select {
   border-radius: var(--r-field);
   background: var(--raised);
   color: var(--text);
-  font-size: var(--fs-m);
+  /* Below 16 px Safari zooms the whole page when the field is tapped. */
+  font-size: var(--fs-read);
 }
 .field {
   width: 100%;
@@ -368,9 +369,6 @@ input[type="checkbox"][role="switch"]:checked::after {
   gap: 8px;
   margin-top: 8px;
 }
-.screen img {
-  border-radius: 12px;
-}
 
 /* Banner and status ------------------------------------------------------- */
 .banner {
@@ -464,9 +462,6 @@ input[type="checkbox"][role="switch"]:checked::after {
   gap: 10px;
   font-size: var(--fs-l);
   font-weight: 600;
-}
-.library-brand img {
-  border-radius: 8px;
 }
 .bar-group {
   display: inline-flex;
@@ -616,11 +611,6 @@ input[type="checkbox"][role="switch"]:checked::after {
   padding: 48px 16px;
   color: var(--text-2);
   text-align: center;
-}
-.empty > .lucide {
-  width: 32px;
-  height: 32px;
-  color: var(--text-3);
 }
 .empty p {
   color: var(--text);
@@ -950,6 +940,9 @@ input[type="checkbox"][role="switch"]:checked::after {
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
+.rich-text.plain {
+  white-space: pre-wrap;
+}
 .rich-text > :first-child {
   margin-top: 0;
 }
@@ -1039,6 +1032,7 @@ input[type="checkbox"][role="switch"]:checked::after {
   height: 18px;
 }
 .edit-details textarea {
+  font-size: var(--fs-read);
   width: 100%;
   min-height: 9rem;
   padding: 10px 12px;
@@ -1385,12 +1379,11 @@ input[type="checkbox"][role="switch"]:checked::after {
   -webkit-tap-highlight-color: transparent;
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
-  background: var(--paper);
+  background: var(--bg);
 }
 .paper-holder {
   position: relative;
   min-height: 100%;
-  background: var(--paper);
 }
 .paper {
   position: relative;
@@ -1512,6 +1505,7 @@ input[type="checkbox"][role="switch"]:checked::after {
 }
 .modal[open] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-content: start;
   animation: sheet-in var(--t-enter) var(--ease-out);
@@ -1707,6 +1701,11 @@ input[type="checkbox"][role="switch"]:checked::after {
 .notice-error .lucide {
   color: var(--danger);
 }
+.sheet-klecks {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
 .steps {
   display: grid;
   gap: 8px;
@@ -1844,6 +1843,7 @@ input[type="checkbox"][role="switch"]:checked::after {
   display: flex;
   align-items: center;
   gap: 10px;
+  width: max-content;
   max-width: calc(100vw - 32px);
   min-height: 48px;
   padding: 4px 4px 4px 16px;

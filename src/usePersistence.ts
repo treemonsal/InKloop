@@ -5,10 +5,26 @@ import { initialData, type AppData } from "./model";
 import { loadData, saveData } from "./storage";
 
 type SaveState = "saved" | "saving" | "error";
+const RETRY_MS = 3000;
+/** Writing without a pause is saved between two strokes after this time. */
+const MAX_UNSAVED_MS = 5000;
+/** Base of a first save: anything stored by then came from another window. */
+const NOTHING: AppData = {
+  version: 1,
+  notebooks: [],
+  activeNotebook: "",
+  activePage: "",
+  samples: [],
+  settings: { provider: "chatgpt", includeProfile: true },
+};
+/** The error notice stays until a save succeeds; blinking would move the page. */
+const pending = (state: SaveState): SaveState =>
+  state === "error" ? state : "saving";
 
 /**
  * Loads the signed-in workspace, saves after each writing pause and on hide,
- * and detects edits from other windows. Never writes over unreadable data.
+ * and detects edits from other windows. A window locked by such an edit still
+ * saves its open changes; storage merges both. Never writes over unreadable data.
  */
 export function usePersistence() {
   const [data, setData] = useState<AppData | null>(null),
@@ -22,6 +38,8 @@ export function usePersistence() {
     lastSaved = useRef<AppData | null>(null),
     queue = useRef(Promise.resolve()),
     timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
+    retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
+    unsavedSince = useRef<number | null>(null),
     strokeActive = useRef(false),
     lastStrokeEnd = useRef(-Infinity),
     channel = useRef<BroadcastChannel | null>(null);
@@ -30,13 +48,16 @@ export function usePersistence() {
   const persist = useCallback((d: AppData) => {
     const scope = workspace.current;
     if (!scope) return;
-    setSaving("saving");
+    setSaving(pending);
+    clearTimeout(retry.current);
     queue.current = queue.current
       .catch(() => {})
-      .then(() => saveData(d, scope, lastSaved.current))
+      .then(() => saveData(d, scope, lastSaved.current ?? NOTHING))
       .then(() => {
         lastSaved.current = d;
-        if (current.current === d) setSaving("saved");
+        const complete = current.current === d;
+        unsavedSince.current = complete ? null : performance.now();
+        if (complete) setSaving("saved");
         setSaveError("");
         channel.current?.postMessage("saved");
       })
@@ -45,8 +66,15 @@ export function usePersistence() {
         setSaveError(
           e instanceof Error ? e.message : "Speichern fehlgeschlagen",
         );
+        // Nobody has to write another stroke to get this one saved.
+        clearTimeout(retry.current);
+        retry.current = setTimeout(() => {
+          if (current.current && current.current !== lastSaved.current)
+            persist(current.current);
+        }, RETRY_MS);
       });
   }, []);
+  useEffect(() => () => clearTimeout(retry.current), []);
 
   useEffect(() => {
     let mounted = true;
@@ -75,34 +103,34 @@ export function usePersistence() {
     };
   }, []);
 
-  // Save once the pen has rested, so a long writing session never stutters.
+  // Save once the pen has rested, so writing never stutters. Without a rest the
+  // gap between two strokes has to do: a crash must not cost minutes of work.
   useEffect(() => {
-    if (!data || data === lastSaved.current || externalEdit) return;
-    setSaving("saving");
+    if (!data || data === lastSaved.current) return;
+    setSaving(pending);
     clearTimeout(timer.current);
+    const since = (unsavedSince.current ??= performance.now());
+    const overdue = () => performance.now() - since >= MAX_UNSAVED_MS;
     const saveWhenIdle = () => {
-      const remaining =
-        WRITING_PAUSE_MS - (performance.now() - lastStrokeEnd.current);
+      const remaining = overdue()
+        ? 0
+        : WRITING_PAUSE_MS - (performance.now() - lastStrokeEnd.current);
       if (strokeActive.current || remaining > 0) {
         timer.current = setTimeout(saveWhenIdle, Math.max(50, remaining));
       } else {
         persist(data);
       }
     };
-    timer.current = setTimeout(saveWhenIdle, 350);
+    timer.current = setTimeout(saveWhenIdle, overdue() ? 0 : 350);
     return () => clearTimeout(timer.current);
-  }, [data, persist, externalEdit]);
+  }, [data, persist]);
 
+  const flush = useCallback(() => {
+    clearTimeout(timer.current);
+    if (current.current && current.current !== lastSaved.current)
+      persist(current.current);
+  }, [persist]);
   useEffect(() => {
-    const flush = () => {
-      clearTimeout(timer.current);
-      if (
-        current.current &&
-        current.current !== lastSaved.current &&
-        !externalEdit
-      )
-        persist(current.current);
-    };
     const visibility = () => {
       if (document.visibilityState === "hidden") flush();
     };
@@ -120,7 +148,7 @@ export function usePersistence() {
       window.removeEventListener("pagehide", flush);
       window.removeEventListener("beforeunload", beforeUnload);
     };
-  }, [persist, externalEdit]);
+  }, [flush]);
 
   const loaded = !!data;
   useEffect(() => {
@@ -145,6 +173,11 @@ export function usePersistence() {
     saving,
     saveError,
     externalEdit,
+    /** Saves what is still open, for example before a reload. */
+    saveNow: () => {
+      flush();
+      return queue.current;
+    },
     /** Canvas reports pen-down/up so saving waits for the writing pause. */
     strokeActivity: (active: boolean) => {
       strokeActive.current = active;

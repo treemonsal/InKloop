@@ -395,3 +395,90 @@ test("page deletion finds legacy submissions and never removes another page", as
   assert.equal((await read("legacy")).result.isError, true);
   assert.ok(!(await read("kept")).result.isError);
 });
+
+test("the service worker always starts a complete version of the app", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { runInNewContext } = await import("node:vm");
+  const source = await readFile("public/sw.js", "utf8");
+  const root = "https://inkloop.test/";
+  const page = (body, status = 200) =>
+    new Response(body, {
+      status,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
+  const stores = new Map();
+  const keyOf = (request) => String(request.url ?? request);
+  const open = (name) => {
+    if (!stores.has(name)) stores.set(name, new Map());
+    const entries = stores.get(name);
+    return {
+      match: async (request) => entries.get(keyOf(request))?.clone(),
+      put: async (request, response) =>
+        void entries.set(keyOf(request), response),
+      addAll: async (urls) => {
+        for (const url of urls) entries.set(url, await network(url));
+      },
+    };
+  };
+  const listeners = {};
+  let network = async () => page("version 1");
+  runInNewContext(source, {
+    URL,
+    Response,
+    Promise,
+    // The limit for a slow network passes at once.
+    setTimeout: (run) => setTimeout(run, 20),
+    fetch: (request) => network(request),
+    self: {
+      location: new URL("sw.js", root),
+      clients: { claim() {} },
+      addEventListener: (name, run) => (listeners[name] = run),
+    },
+    caches: {
+      open: async (name) => open(name),
+      keys: async () => [...stores.keys()],
+      delete: async (name) => stores.delete(name),
+      match: async (request) => {
+        for (const name of stores.keys()) {
+          const hit = await open(name).match(request);
+          if (hit) return hit;
+        }
+      },
+    },
+  });
+  const dispatch = async (name, event = {}) => {
+    const work = [];
+    let response;
+    listeners[name]({
+      waitUntil: (promise) => work.push(promise),
+      respondWith: (promise) => (response = promise),
+      ...event,
+    });
+    const result = await response;
+    await Promise.all(work);
+    return result;
+  };
+  const start = async () => {
+    const request = { method: "GET", mode: "navigate", url: root };
+    const response = await Promise.race([
+      dispatch("fetch", { request }),
+      new Promise((resolve) => setTimeout(() => resolve(page("hangs")), 400)),
+    ]);
+    return response.text();
+  };
+  await dispatch("install");
+
+  // A new version is online, but its scripts never reached this device.
+  network = async () => page("version 2");
+  assert.equal(await start(), "version 2");
+  network = async () => {
+    throw new TypeError("offline");
+  };
+  assert.equal(await start(), "version 1", "offline after a deployment");
+  network = () => new Promise(() => {});
+  assert.equal(await start(), "version 1", "Wi-Fi without internet");
+  network = async () => page("Bad gateway", 502);
+  assert.equal(await start(), "version 1", "server outage");
+  network = async () => page("Not found", 404);
+  assert.equal(await start(), "Not found");
+});

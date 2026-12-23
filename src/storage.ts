@@ -1,4 +1,5 @@
 import { type AppData, type Notebook, type Page, validateData } from "./model";
+import { mergeWindows } from "./updates";
 
 // Layout: "data" holds one small index per workspace (notebooks list pages by
 // id only), "pages" holds every page as its own record. A save writes only the
@@ -31,6 +32,9 @@ function open() {
         db.close();
         connection = undefined;
       };
+      db.onclose = () => {
+        connection = undefined;
+      };
       resolve(db);
     };
     r.onerror = () => {
@@ -42,6 +46,22 @@ function open() {
       reject(new Error("Bitte andere Inkloop-Fenster schliessen."));
     };
   }));
+}
+
+/**
+ * Safari drops the database of an app that rested in the background. The dead
+ * connection fails every later call, so one retry runs on a fresh one.
+ */
+async function connected<T>(use: (db: IDBDatabase) => Promise<T>): Promise<T> {
+  const db = await open();
+  try {
+    return await use(db);
+  } catch (error) {
+    if ((error as Error | null)?.name === "QuotaExceededError") throw error;
+    db.close();
+    connection = undefined;
+    return use(await open());
+  }
 }
 
 const pageKey = (workspace: string, id: string) => workspace + "\u0000" + id;
@@ -58,33 +78,44 @@ const isSplit = (raw: unknown): raw is StoredIndex =>
   (raw as { layout?: unknown }).layout === "split";
 
 async function readRaw(workspace: string) {
-  const db = await open();
-  const tx = db.transaction([DATA, PAGES], "readonly");
-  // All requests are issued synchronously so the transaction stays active.
-  const [raw, keys, values] = await Promise.all([
-    request(tx.objectStore(DATA).get(workspace)),
-    request(tx.objectStore(PAGES).getAllKeys(pageRange(workspace))),
-    request(tx.objectStore(PAGES).getAll(pageRange(workspace))),
-  ]);
+  const [raw, keys, values] = await connected((db) => {
+    const tx = db.transaction([DATA, PAGES], "readonly");
+    // All requests are issued synchronously so the transaction stays active.
+    return Promise.all([
+      request(tx.objectStore(DATA).get(workspace)),
+      request(tx.objectStore(PAGES).getAllKeys(pageRange(workspace))),
+      request(tx.objectStore(PAGES).getAll(pageRange(workspace))),
+    ]);
+  });
   if (!isSplit(raw))
     return { raw: raw as unknown, legacy: true, revision: undefined };
+  return {
+    legacy: false,
+    revision: raw.revision,
+    raw: assemble(raw, keys, values, workspace),
+  };
+}
+
+/** Puts the index and its page records back into backup format. */
+function assemble(
+  index: StoredIndex,
+  keys: IDBValidKey[],
+  values: unknown[],
+  workspace: string,
+): unknown {
   const pages = new Map<string, Page>();
   keys.forEach((key, i) =>
     pages.set(String(key).slice(workspace.length + 1), values[i] as Page),
   );
-  const { layout: _layout, revision: _revision, ...rest } = raw;
+  const { layout: _layout, revision: _revision, ...rest } = index;
   void _layout;
   void _revision;
   return {
-    legacy: false,
-    revision: raw.revision,
-    raw: {
-      ...rest,
-      notebooks: raw.notebooks.map((n) => ({
-        ...n,
-        pages: n.pages.map((id) => pages.get(id) ?? { id, missing: true }),
-      })),
-    } as unknown,
+    ...rest,
+    notebooks: index.notebooks.map((n) => ({
+      ...n,
+      pages: n.pages.map((id) => pages.get(id) ?? { id, missing: true }),
+    })),
   };
 }
 
@@ -112,22 +143,24 @@ export async function saveData(
   workspace = "workspace",
   previous: AppData | null = null,
 ) {
-  const db = await open();
+  return connected((db) => write(db, data, workspace, previous));
+}
+
+function write(
+  db: IDBDatabase,
+  data: AppData,
+  workspace: string,
+  previous: AppData | null,
+) {
   const revision = crypto.randomUUID();
   return new Promise<void>((resolve, reject) => {
     const tx = db.transaction([DATA, PAGES], "readwrite");
     const pages = tx.objectStore(PAGES);
     const index = tx.objectStore(DATA);
-    const stored = index.get(workspace);
-    stored.onsuccess = () => {
-      // Incremental only if nobody else wrote since our last save or load.
-      const trusted =
-        previous &&
-        isSplit(stored.result) &&
-        !!stored.result.revision &&
-        stored.result.revision === revisions.get(previous);
+    let merged = false;
+    const put = (data: AppData, trusted: boolean) => {
       const before = new Map<string, Page>();
-      if (trusted)
+      if (trusted && previous)
         for (const n of previous.notebooks)
           for (const p of n.pages) before.set(p.id, p);
       const keep = new Set<string>();
@@ -158,8 +191,40 @@ export async function saveData(
       };
       index.put(next, workspace);
     };
+    const stored = index.get(workspace);
+    stored.onsuccess = () => {
+      const found: unknown = stored.result;
+      // Incremental only if nobody else wrote since our last save or load.
+      const trusted =
+        !!previous &&
+        isSplit(found) &&
+        !!found.revision &&
+        found.revision === revisions.get(previous);
+      if (trusted || !previous || !isSplit(found)) {
+        put(data, trusted);
+        return;
+      }
+      // Another window wrote meanwhile: keep the changes of both.
+      const keys = pages.getAllKeys(pageRange(workspace));
+      const values = pages.getAll(pageRange(workspace));
+      values.onsuccess = () => {
+        let both = data;
+        try {
+          const theirs = validateData(
+            assemble(found, keys.result, values.result, workspace),
+          );
+          both = validateData(mergeWindows(data, previous, theirs));
+          merged = true;
+        } catch {
+          /* The other state is unreadable; this window's data is valid. */
+        }
+        put(both, false);
+      };
+    };
     tx.oncomplete = () => {
-      revisions.set(data, revision);
+      // After a merge the store holds more than `data`, so the next save has to
+      // merge again instead of trusting this one.
+      if (!merged) revisions.set(data, revision);
       resolve();
     };
     tx.onerror = () => reject(tx.error);

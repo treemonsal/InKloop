@@ -51,7 +51,7 @@ Die Web-App wird zunächst statisch in `dist/` gebaut. Der anschliessende Worker
 
 - React + TypeScript + Vite, Lucide für Symbole. `App.tsx` orchestriert; Bibliothek, Lernbereich, Dialoge, Speicher- und Bridge-Hooks liegen in eigenen Modulen. Gestaltung in einem einzigen `app.css` mit Tokens; Regeln für Farbe, Schrift, Raster, Material, Bewegung und Abgabezustände stehen in `docs/DESIGN.md`.
 - Eigene Canvas-Schreibfläche mit logischen 900 × 1200 Punkten, Pencil-Druck, Pointer Capture, gebündelten Pointer Events und Bildexport.
-- IndexedDB-Speicherung mit einem Datensatz pro Seite: Gespeichert werden nur geänderte Seiten, atomar zusammen mit dem Index. Hat ein anderes Fenster dazwischen geschrieben, speichert Inkloop alles vollständig neu. Ältere Einzel-Datensätze werden beim ersten Laden migriert. Fehler sperren bestehende Daten vor einem versehentlichen Neustart; Änderungen anderer Fenster lösen einen Neuladehinweis aus.
+- IndexedDB-Speicherung mit einem Datensatz pro Seite: Gespeichert werden nur geänderte Seiten, atomar zusammen mit dem Index. Hat ein anderes Fenster dazwischen geschrieben, führt Inkloop beide Stände zusammen; Striche beider Fenster bleiben erhalten. Ältere Einzel-Datensätze werden beim ersten Laden migriert. Fehler sperren bestehende Daten vor einem versehentlichen Neustart; Änderungen anderer Fenster lösen einen Neuladehinweis aus.
 - Wiederherstellung mit Formatprüfung, gültigen Chat-URLs und eindeutigen IDs.
 - KI-Antworten als sicher gerendertes Markdown (kein HTML), GFM-Tabellen und KaTeX; Darstellung bei Bedarf nachgeladen.
 - Keine Analytics, keine eigenen Login-Cookies (Anmeldung durch Sites), keine externen Schriften, keine eingebetteten Drittanbieter-Chats. Cloudflare R2 für die private Plugin-Bridge.

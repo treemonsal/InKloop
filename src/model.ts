@@ -26,6 +26,8 @@ export type Submission = {
   transcription: string;
   feedback: string;
   nextTask: string;
+  /** The answer has been looked at; missing means it is still new. */
+  seen?: boolean;
   handoff?: {
     subject: string;
     language: Notebook["language"];
@@ -70,6 +72,16 @@ export type AppData = {
 export const uid = () => crypto.randomUUID();
 /** Standardname einer Seite an Position n (ab 1). */
 export const pageTitle = (n: number) => `Seite ${n}`;
+/** The next free default name, also after pages were deleted in between. */
+export function nextPageTitle(pages: Page[]) {
+  const taken = new Set(pages.map((p) => p.title));
+  let n = pages.length + 1;
+  while (taken.has(pageTitle(n))) n++;
+  return pageTitle(n);
+}
+/** An answer from the chat that nobody has opened yet. */
+export const isUnread = (s: Submission) =>
+  !!(s.feedback || s.transcription) && !s.seen;
 
 export function newPage(title = "Neue Seite"): Page {
   return {
@@ -92,7 +104,7 @@ export function receiveTask(
   const target = data.notebooks.find((n) => n.id === notebookId);
   if (!target || target.pages.some((p) => p.id === eventId)) return data;
   const page = {
-    ...newPage(pageTitle(target.pages.length + 1)),
+    ...newPage(nextPageTitle(target.pages)),
     id: eventId,
     task,
   };
@@ -208,6 +220,24 @@ export function strokePath(stroke: Stroke): Point[] {
   return path;
 }
 
+export type Box = { x0: number; y0: number; x1: number; y1: number };
+const boxes = new WeakMap<Stroke, Box>();
+/** Area the points of a finished stroke cover. Finished strokes never change. */
+export function strokeBox(stroke: Stroke): Box {
+  let box = boxes.get(stroke);
+  if (!box) {
+    box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    for (const { x, y } of stroke.points) {
+      box.x0 = Math.min(box.x0, x);
+      box.y0 = Math.min(box.y0, y);
+      box.x1 = Math.max(box.x1, x);
+      box.y1 = Math.max(box.y1, y);
+    }
+    boxes.set(stroke, box);
+  }
+  return box;
+}
+
 type Interval = [start: number, end: number];
 
 function circleInterval(
@@ -295,13 +325,8 @@ export function eraseAlong(
       right = Math.max(from.x, to.x) + padding;
     const top = Math.min(from.y, to.y) - padding,
       bottom = Math.max(from.y, to.y) + padding;
-    const raw = stroke.points;
-    if (
-      raw.every((p) => p.x < left) ||
-      raw.every((p) => p.x > right) ||
-      raw.every((p) => p.y < top) ||
-      raw.every((p) => p.y > bottom)
-    )
+    const box = strokeBox(stroke);
+    if (box.x1 < left || box.x0 > right || box.y1 < top || box.y0 > bottom)
       return [stroke];
 
     const points = strokePath(stroke);
@@ -573,6 +598,7 @@ function validSubmission(s: unknown): s is Submission {
     typeof s.transcription === "string" &&
     string(s.feedback) &&
     string(s.nextTask) &&
+    (s.seen === undefined || typeof s.seen === "boolean") &&
     (s.handoff === undefined ||
       (record(s.handoff) &&
         string(s.handoff.subject, 150) &&
@@ -697,25 +723,27 @@ export function parseResponse(raw: string): {
   nextTask: string;
 } {
   if (raw.length > MAX_TEXT_LENGTH) throw new Error("Die Antwort ist zu lang.");
-  const clean = raw
-    .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/, "");
-  try {
-    const value: unknown = JSON.parse(clean);
-    if (
-      record(value) &&
-      typeof value.transcription === "string" &&
-      typeof value.feedback === "string" &&
-      (value.next_task === undefined || typeof value.next_task === "string")
-    )
-      return {
-        transcription: value.transcription,
-        feedback: value.feedback,
-        nextTask: (value.next_task as string) || "",
-      };
-  } catch {
-    /* plain text remains useful */
+  // Chats like to add a sentence before or after the block they were asked for.
+  const block = /```(?:json)?\s*([\s\S]*?)\s*```\s*(?:$|\n)/i.exec(raw)?.[1];
+  const braces = raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1);
+  for (const candidate of [raw.trim(), block, braces]) {
+    if (!candidate) continue;
+    try {
+      const value: unknown = JSON.parse(candidate);
+      if (
+        record(value) &&
+        typeof value.transcription === "string" &&
+        typeof value.feedback === "string" &&
+        (value.next_task === undefined || typeof value.next_task === "string")
+      )
+        return {
+          transcription: value.transcription,
+          feedback: value.feedback,
+          nextTask: (value.next_task as string) || "",
+        };
+    } catch {
+      /* plain text remains useful */
+    }
   }
   return { transcription: "", feedback: raw.trim(), nextTask: "" };
 }

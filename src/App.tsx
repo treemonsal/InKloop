@@ -28,14 +28,14 @@ import {
   uid,
   buildPrompt,
   parseBackup,
-  submissionState,
+  isUnread,
+  nextPageTitle,
   type AppData,
 } from "./model";
 import { readStoredData, download } from "./storage";
 import { submissionImage } from "./ink";
 import {
   IconButton,
-  Logo,
   Miniature,
   Toast,
   dismissModal,
@@ -56,12 +56,14 @@ import {
 import { Library } from "./Library";
 import { LearningPanel, type PanelTab } from "./LearningPanel";
 import { InkTools } from "./InkTools";
+import { Klecks } from "./Klecks";
 import {
   DeleteNotebookSheet,
   HelpSheet,
   ImportSheet,
   INK_PALETTE,
   NewNotebookSheet,
+  NotebookSheet,
   PageMenuSheet,
   ProfileSheet,
   SettingsSheet,
@@ -81,6 +83,7 @@ type Sheet =
   | "submit"
   | "help"
   | "pageMenu"
+  | "notebook"
   | "deleteNotebook"
   | "import"
   | null;
@@ -118,7 +121,7 @@ export default function App() {
   const [toast, setToast] = useState<ToastMessage | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [notebookToDelete, setNotebookToDelete] = useState<string | null>(null),
+    [notebookInHand, setNotebookInHand] = useState<string | null>(null),
     [prepared, setPrepared] = useState<Prepared | null>(null),
     [selectedSubmission, setSelectedSubmission] = useState<string | null>(null),
     [restoring, setRestoring] = useState(false),
@@ -175,6 +178,31 @@ export default function App() {
     return () => URL.revokeObjectURL(prepared.url);
   }, [prepared]);
 
+  /** Opens a page from anywhere, wherever the reader happens to be by then. */
+  const showPage = useCallback(
+    (pageId: string, submissionId?: string) => {
+      const home = current.current?.notebooks.find((n) =>
+        n.pages.some((p) => p.id === pageId),
+      );
+      if (!home) return;
+      setData(
+        (d) =>
+          d && {
+            ...mapNotebook(d, home.id, (n) => ({ ...n, lastPageId: pageId })),
+            activeNotebook: home.id,
+            activePage: pageId,
+          },
+      );
+      setTurn(0);
+      setZoom(1);
+      setSidebar(false);
+      setSelectedSubmission(submissionId ?? null);
+      setTab(submissionId ? "feedback" : "task");
+      setInLibrary(false);
+      setPanelOpen(true);
+    },
+    [current, setData],
+  );
   const onBridgeEvents = useCallback(
     (events: BridgeEvent[], cursor: string) => {
       const known = current.current;
@@ -182,11 +210,6 @@ export default function App() {
       const { responses, tasks } = bridgeNews(known, events);
       setData((old) => old && applyBridgeEvents(old, events, cursor));
       const active = responses.find((e) => e.pageId === known.activePage);
-      const showFeedback = () => {
-        setInLibrary(false);
-        setTab("feedback");
-        setPanelOpen(true);
-      };
       if (active) {
         setSelectedSubmission(active.submissionId ?? null);
         setTab("feedback");
@@ -197,7 +220,13 @@ export default function App() {
             ? "Neues Feedback aus dem Chat ist da."
             : `${responses.length} neue Feedbacks aus dem Chat sind da.`,
           "info",
-          active ? { label: "Ansehen", run: showFeedback } : undefined,
+          {
+            label: "Ansehen",
+            run: () => {
+              const e = active ?? responses[responses.length - 1];
+              if (e.pageId) showPage(e.pageId, e.submissionId);
+            },
+          },
         );
       else if (tasks.length)
         notify(
@@ -205,9 +234,13 @@ export default function App() {
             ? "Neue Aufgabe aus dem Chat ist da."
             : `${tasks.length} neue Aufgaben aus dem Chat sind da.`,
           "info",
+          {
+            label: "Ansehen",
+            run: () => showPage(tasks[tasks.length - 1].id),
+          },
         );
     },
-    [current, setData, notify],
+    [current, setData, notify, showPage],
   );
   const bridgeReady = useBridgeSync({
     current,
@@ -244,7 +277,7 @@ export default function App() {
     update((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
 
   const changeInk = (strokes: Stroke[]) => {
-    if (!page || !notebook || externalEdit) return;
+    if (!page || !notebook) return;
     store.strokeEnded();
     const h = history.current.get(page.id) || { past: [], future: [] };
     h.past.push(page.strokes);
@@ -260,20 +293,39 @@ export default function App() {
       })),
     );
   };
-  const undo = (redo = false) => {
+  const undo = (redo = false, pageId = current.current?.activePage) => {
     // Read the live page so delayed callers (a toast action) stay correct.
-    const d = current.current;
-    const live = d?.notebooks
-      .find((n) => n.id === d.activeNotebook)
-      ?.pages.find((p) => p.id === d.activePage);
-    if (!live) return;
+    const home = current.current?.notebooks.find((n) =>
+      n.pages.some((p) => p.id === pageId),
+    );
+    const live = home?.pages.find((p) => p.id === pageId);
+    if (!home || !live) return;
     const h = history.current.get(live.id);
     const strokes = (redo ? h?.future : h?.past)?.pop();
     if (!h || !strokes) return;
     (redo ? h.past : h.future).push(live.strokes);
-    patchPage({ strokes });
+    update((d) =>
+      mapPage(d, home.id, live.id, (p) => ({
+        ...p,
+        strokes,
+        updatedAt: Date.now(),
+      })),
+    );
     setHistoryVersion((v) => v + 1);
   };
+  // Whatever answer is on screen counts as read.
+  const reading =
+    panelOpen && !inLibrary && tab !== "task" && submission
+      ? isUnread(submission)
+      : false;
+  useEffect(() => {
+    if (!reading || !page || !submission) return;
+    setData(
+      (d) =>
+        d &&
+        mapSubmission(d, page.id, submission.id, (s) => ({ ...s, seen: true })),
+    );
+  }, [reading, page, submission, setData]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !sheet) {
@@ -352,7 +404,7 @@ export default function App() {
   };
   const addPage = (task = "") => {
     if (!notebook) return;
-    const p = { ...newPage(pageTitle(notebook.pages.length + 1)), task };
+    const p = { ...newPage(nextPageTitle(notebook.pages)), task };
     update((d) => ({
       ...mapNotebook(d, d.activeNotebook, (n) => ({
         ...n,
@@ -365,12 +417,10 @@ export default function App() {
     setTurn(1);
     setSidebar(false);
   };
-  const notebookForDeletion = data?.notebooks.find(
-    (n) => n.id === notebookToDelete,
-  );
+  const chosenNotebook = data?.notebooks.find((n) => n.id === notebookInHand);
   const deleteNotebook = () => {
-    if (!notebookForDeletion || externalEdit || !data) return;
-    const doomed = notebookForDeletion;
+    if (!chosenNotebook || externalEdit || !data) return;
+    const doomed = chosenNotebook;
     const index = data.notebooks.findIndex((n) => n.id === doomed.id);
     const wasActive = data.activeNotebook === doomed.id;
     const activePage = data.activePage;
@@ -388,7 +438,7 @@ export default function App() {
           "",
       };
     });
-    setNotebookToDelete(null);
+    setNotebookInHand(null);
     close();
     notify(`«${doomed.name}» gelöscht.`, "success", {
       label: "Rückgängig",
@@ -552,7 +602,8 @@ export default function App() {
     setError("");
     const doomed = page,
       home = notebook.id,
-      index = notebook.pages.findIndex((p) => p.id === page.id);
+      index = notebook.pages.findIndex((p) => p.id === page.id),
+      blank = newPage(pageTitle(1));
     try {
       if (includeServer)
         await deleteSharedPage(
@@ -563,7 +614,7 @@ export default function App() {
         const target = d.notebooks.find((n) => n.id === home);
         if (!target || index < 0) return d;
         const pages = target.pages.filter((p) => p.id !== doomed.id);
-        if (!pages.length) pages.push(newPage("Seite 1"));
+        if (!pages.length) pages.push(blank);
         const replacement = pages[Math.max(0, index - 1)].id;
         return {
           ...mapNotebook(d, target.id, (n) => ({
@@ -589,7 +640,14 @@ export default function App() {
                   const book = d.notebooks.find((n) => n.id === home);
                   if (!book || book.pages.some((p) => p.id === doomed.id))
                     return d;
-                  const pages = [...book.pages];
+                  // The stand-in for the last page goes again if it is unused.
+                  const pages = book.pages.filter(
+                    (p) =>
+                      p.id !== blank.id ||
+                      p.strokes.length ||
+                      p.task ||
+                      p.submissions.length,
+                  );
                   pages.splice(Math.min(index, pages.length), 0, doomed);
                   return {
                     ...mapNotebook(d, home, (n) => ({
@@ -617,7 +675,7 @@ export default function App() {
     if (!data) return;
     download(
       new Blob([JSON.stringify(data)], { type: "application/json" }),
-      `inkloop-sicherung-${new Date().toISOString().slice(0, 10)}.json`,
+      `inkloop-sicherung-${new Date().toLocaleDateString("sv-SE")}.json`,
     );
     notify("Sicherung wird heruntergeladen.");
   };
@@ -632,12 +690,19 @@ export default function App() {
     }
     if (importFile.current) importFile.current.value = "";
   };
-  const fileName = `inkloop-${notebook?.subject.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "antwort"}.png`;
+  const slug = (notebook?.subject ?? "")
+    .toLowerCase()
+    .replace(/[äöü]/g, (c) => ({ ä: "ae", ö: "oe", ü: "ue" })[c] ?? c)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  const fileName = `inkloop-${slug || "antwort"}.png`;
 
   if (store.accountRequired || accountChanged) {
     return (
       <main className="screen">
-        <Logo size={48} />
+        <Klecks scene="wave" size={96} />
         <h1>{accountChanged ? "Konto gewechselt" : "Bei ChatGPT anmelden"}</h1>
         <p>Inkloop nutzt dein ChatGPT-Konto für den privaten Speicher.</p>
         <a
@@ -653,7 +718,7 @@ export default function App() {
   if (store.loadError)
     return (
       <main className="screen">
-        <Logo size={48} />
+        <Klecks scene="sad" size={96} />
         <h1>Lernhefte nicht geladen</h1>
         <p>
           Der Speicher liess sich nicht öffnen. Deine Daten wurden nicht
@@ -684,7 +749,7 @@ export default function App() {
               }
             }}
           >
-            Notfallsicherung laden
+            Notfallsicherung herunterladen
           </button>
         </div>
       </main>
@@ -692,7 +757,7 @@ export default function App() {
   if (!data)
     return (
       <main className="screen" aria-busy="true">
-        <LoaderCircle className="spin" />
+        <Klecks scene="write" size={96} />
         <p className="muted">Lernhefte werden geladen</p>
       </main>
     );
@@ -713,9 +778,13 @@ export default function App() {
       </span>
       <button
         className="secondary"
-        onClick={externalEdit ? () => location.reload() : backup}
+        onClick={
+          externalEdit
+            ? () => void store.saveNow().then(() => location.reload())
+            : backup
+        }
       >
-        {externalEdit ? "Neu laden" : "Sicherung laden"}
+        {externalEdit ? "Neu laden" : "Sicherung herunterladen"}
       </button>
     </div>
   );
@@ -724,7 +793,16 @@ export default function App() {
     const index = notebook.pages.findIndex((p) => p.id === page.id);
     const target = notebook.pages[index + direction];
     if (target) navigatePage(target.id, direction);
-    else notify(direction < 0 ? "Erste Seite" : "Letzte Seite", "info");
+    else if (direction < 0) notify("Erste Seite", "info");
+    else
+      notify("Letzte Seite", "info", {
+        label: "Neue Seite",
+        run: () => {
+          if (current.current?.activeNotebook !== notebook.id) return;
+          addPage();
+          setInLibrary(false);
+        },
+      });
   };
   const pageIndex =
     notebook && page ? notebook.pages.findIndex((p) => p.id === page.id) : 0;
@@ -748,7 +826,7 @@ export default function App() {
       {saving === "saving" ? "Wird gespeichert" : "Gespeichert"}
     </span>
   );
-  const answered = submission && submissionState(submission) === "answered";
+  const answered = page?.submissions.some(isUnread);
 
   return (
     <>
@@ -769,8 +847,8 @@ export default function App() {
           onOpen={openNotebook}
           onCreate={() => open("newNotebook")}
           onOptions={(n) => {
-            setNotebookToDelete(n.id);
-            open("deleteNotebook");
+            setNotebookInHand(n.id);
+            open("notebook");
           }}
           onProfile={() => open("profile")}
           onSettings={() => open("settings")}
@@ -886,6 +964,7 @@ export default function App() {
                     onPageSwipe={turnPage}
                     paper={page.paper}
                     zoom={zoom}
+                    disabled={externalEdit}
                   />
                 </div>
               </div>
@@ -987,8 +1066,8 @@ export default function App() {
                       <strong>{p.title}</strong>
                       <small>
                         {i + 1}
-                        {p.submissions.some((s) => s.feedback) && (
-                          <span className="page-feedback">Feedback</span>
+                        {p.submissions.some(isUnread) && (
+                          <span className="page-feedback">Neues Feedback</span>
                         )}
                       </small>
                     </span>
@@ -1027,9 +1106,24 @@ export default function App() {
           }}
         />
       )}
-      {sheet === "deleteNotebook" && notebookForDeletion && (
+      {sheet === "notebook" && chosenNotebook && (
+        <NotebookSheet
+          notebook={chosenNotebook}
+          onClose={close}
+          onPatch={(patch) =>
+            update((d) =>
+              mapNotebook(d, chosenNotebook.id, (n) => ({
+                ...n,
+                ...patch,
+              })),
+            )
+          }
+          onDelete={() => open("deleteNotebook")}
+        />
+      )}
+      {sheet === "deleteNotebook" && chosenNotebook && (
         <DeleteNotebookSheet
-          notebook={notebookForDeletion}
+          notebook={chosenNotebook}
           locked={externalEdit}
           onClose={close}
           onDelete={deleteNotebook}
@@ -1111,11 +1205,15 @@ export default function App() {
             const p = {
               ...structuredClone(page),
               id: uid(),
-              title: page.title.slice(0, 142) + " – Kopie",
+              title: page.title.slice(0, 142) + " (Kopie)",
               submissions: [],
               updatedAt: Date.now(),
             };
-            patchNotebook({ pages: [...notebook.pages, p] });
+            patchNotebook({
+              pages: notebook.pages.flatMap((x) =>
+                x.id === page.id ? [x, p] : [x],
+              ),
+            });
             navigatePage(p.id, 1);
             close();
           }}
@@ -1141,11 +1239,12 @@ export default function App() {
             }
           }}
           onClear={() => {
+            const cleared = page.id;
             changeInk([]);
             close();
             notify("Seite geleert.", "success", {
               label: "Rückgängig",
-              run: () => undo(),
+              run: () => undo(false, cleared),
             });
           }}
           onDelete={(includeServer) => void deletePage(includeServer)}
