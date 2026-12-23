@@ -2,15 +2,14 @@ import {
   ArrowDownToLine,
   Copy,
   ExternalLink,
-  FileText,
   Link2,
-  MessageSquareText,
   PenLine,
   Plus,
-  ScanText,
 } from "lucide-react";
 import type { CSSProperties, KeyboardEvent, RefObject } from "react";
+import { Klecks, type KlecksScene } from "./Klecks";
 import {
+  isUnread,
   MAX_TEXT_LENGTH,
   submissionState,
   type AppData,
@@ -18,6 +17,7 @@ import {
   type Submission,
 } from "./model";
 import { RichText, StateLabel } from "./ui";
+import { shortTime } from "./updates";
 
 export type PanelTab = "task" | "text" | "feedback";
 const TABS: PanelTab[] = ["task", "text", "feedback"];
@@ -26,12 +26,6 @@ const LABELS: Record<PanelTab, string> = {
   text: "Abschrift",
   feedback: "Feedback",
 };
-
-const time = (t: number) =>
-  new Date(t).toLocaleTimeString("de-CH", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 
 export function LearningPanel({
   panelRef,
@@ -95,12 +89,12 @@ export function LearningPanel({
     document.getElementById(`tab-${next}`)?.focus();
   };
   const empty = (
-    Icon: typeof FileText,
+    scene: KlecksScene,
     title: string,
     action?: { label: string; icon: typeof Plus; run: () => void },
   ) => (
     <div className="empty">
-      <Icon strokeWidth={1.5} aria-hidden="true" />
+      <Klecks scene={scene} size={84} />
       <p>{title}</p>
       {action && (
         <button className="secondary" onClick={action.run}>
@@ -150,7 +144,7 @@ export function LearningPanel({
             onClick={() => onTab(t)}
           >
             {LABELS[t]}
-            {t === "feedback" && submission?.feedback && (
+            {t === "feedback" && submission && isUnread(submission) && (
               <span className="tab-dot" aria-hidden="true" />
             )}
           </button>
@@ -175,7 +169,7 @@ export function LearningPanel({
                 </div>
               </section>
             ) : (
-              empty(FileText, "Keine Aufgabe", {
+              empty("read", "Keine Aufgabe", {
                 label: "Aufgabe einfügen",
                 icon: Plus,
                 run: onEditTask,
@@ -216,7 +210,7 @@ export function LearningPanel({
               </section>
             ) : (
               empty(
-                ScanText,
+                submission ? "look" : "write",
                 submission ? "Noch keine Abschrift" : "Noch nichts abgegeben",
                 submission ? importAction : undefined,
               )
@@ -251,7 +245,7 @@ export function LearningPanel({
               </>
             ) : (
               empty(
-                MessageSquareText,
+                submission ? "look" : "write",
                 submission ? "Noch kein Feedback" : "Noch nichts abgegeben",
                 submission ? importAction : undefined,
               )
@@ -270,7 +264,7 @@ export function LearningPanel({
                   >
                     <span className="submission-name">
                       Abgabe {page.submissions.length - i}
-                      <small>{time(s.createdAt)}</small>
+                      <small>{shortTime(s.createdAt)}</small>
                     </span>
                     <StateLabel state={submissionState(s)} />
                   </button>

@@ -800,9 +800,11 @@ test("the library opens first and each notebook remembers its last page", async 
       "Wirtschaft & Recht",
     ]) {
       await click("Optionen für " + name);
+      await click("Lernheft löschen");
       await click("Abbrechen");
       assert.ok(document.querySelector(`[aria-label="${name}"]`));
       await click("Optionen für " + name);
+      await click("Lernheft löschen");
       await click("Lernheft löschen");
     }
     await act(async () => {
@@ -1212,6 +1214,90 @@ test("the first save of a fresh window keeps what another window stored", async 
     });
     const ids = (await loadData())!.notebooks.map((n) => n.id);
     assert.ok(theirs.notebooks.every((n) => ids.includes(n.id)));
+  } finally {
+    await act(async () => {
+      app.unmount();
+    });
+    host.remove();
+  }
+});
+
+test("a toast acts on the page it was about, and notebooks can be renamed", async () => {
+  const d = initialData();
+  const { newPage } = await import("../src/model");
+  const ink = (x: number) => ({
+    id: crypto.randomUUID(),
+    tool: "pen" as const,
+    color: "#f4f5f7",
+    width: 2.5,
+    points: [
+      { x, y: 100, p: 0.5 },
+      { x: x + 80, y: 140, p: 0.5 },
+    ],
+  });
+  d.notebooks[0].pages[0].strokes = [ink(100)];
+  d.notebooks[0].pages.push({ ...newPage("Seite 2"), strokes: [ink(300)] });
+  await saveData(d);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const app = createRoot(host);
+  await act(async () => {
+    app.render(React.createElement(App));
+    await delay(80);
+  });
+  const stored = async () => {
+    await act(async () => {
+      await delay(400);
+    });
+    return (await loadData())!.notebooks[0];
+  };
+  try {
+    await click("Mathematik");
+    await click("Seitenoptionen");
+    await click("Handschrift leeren");
+    await click("Seiten");
+    const second = [
+      ...document.querySelectorAll<HTMLButtonElement>(".page-row"),
+    ].find((b) => b.textContent?.includes("Seite 2"))!;
+    await act(async () => {
+      second.click();
+      await delay(20);
+    });
+    await click("Rückgängig");
+    let book = await stored();
+    assert.deepEqual(
+      book.pages.map((p) => p.strokes.length),
+      [1, 1],
+    );
+    await click("Seitenoptionen");
+    await click("Seite duplizieren");
+    book = await stored();
+    assert.deepEqual(
+      book.pages.map((p) => p.title),
+      ["Seite 1", "Seite 2", "Seite 2 (Kopie)"],
+    );
+    await click("Alle Lernhefte");
+    await click("Optionen für Mathematik");
+    const field = document.querySelector<HTMLInputElement>(
+      '[aria-label="Name des Lernhefts"]',
+    )!;
+    const type = (value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(
+          window.HTMLInputElement.prototype,
+          "value",
+        )!.set!.call(field, value);
+        field.dispatchEvent(
+          new window.Event("input", { bubbles: true }) as never,
+        );
+        await delay(20);
+      });
+    await type("");
+    assert.equal((await stored()).name, "Mathematik");
+    await type("Mathe BM");
+    book = await stored();
+    assert.equal(book.name, "Mathe BM");
+    assert.equal(book.subject, "Mathe BM");
   } finally {
     await act(async () => {
       app.unmount();

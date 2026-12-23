@@ -1,0 +1,375 @@
+/*
+ * Klecks. An easing curve rests at every keyframe, so each keyframe here is a
+ * real turning point; anything else would stutter.
+ */
+.klecks {
+  display: block;
+  overflow: visible;
+  flex-shrink: 0;
+  --sine: cubic-bezier(0.37, 0, 0.63, 1);
+}
+.klecks :is(.kl-loop, .kl-line, .kl-shine, .kl-rule, .kl-z) {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.kl-loop {
+  stroke: #4c8dff;
+  stroke-width: 5.4;
+}
+.kl-line {
+  stroke: #0b1220;
+  stroke-width: 2;
+}
+.kl-shine {
+  stroke: #b9d0ff;
+  stroke-width: 3.4;
+}
+.kl-rule {
+  stroke: #9fb4d8;
+  stroke-width: 1.6;
+}
+.kl-z {
+  stroke: #a7c4ff;
+  stroke-width: 2.2;
+}
+.kl-pink {
+  fill: #ff9db5;
+}
+.kl-pale,
+.kl-tear {
+  fill: #a7c4ff;
+}
+.klecks-button {
+  display: grid;
+  place-items: center;
+  min-width: var(--hit);
+  min-height: var(--hit);
+  border-radius: 50%;
+  transition: transform 240ms var(--ease-out);
+}
+.klecks-button:active {
+  transform: scale(0.92);
+  transition-duration: var(--t-press);
+}
+[data-scene="sleep"] .kl-body {
+  transform: scale(1.05, 0.92);
+  transform-origin: 48px 89px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kl-enter {
+    transform-origin: 48px 91px;
+    animation: kl-enter 520ms var(--sine) both;
+  }
+  .kl-body {
+    transform-origin: 48px 89px;
+    animation: kl-breathe 3.6s var(--sine) infinite;
+  }
+  .kl-tip {
+    transform-origin: 48px 36px;
+    animation: kl-sway 4.4s var(--sine) infinite;
+  }
+  .kl-eyes {
+    transform-origin: 0 61px;
+    animation: kl-blink 5.6s var(--sine) infinite;
+  }
+  /* His signature: the tip writes its loop, then sets the dot. */
+  [data-scene="write"] .kl-loop {
+    stroke-dasharray: 1 1.2;
+    animation: kl-draw 5.2s infinite;
+  }
+  [data-scene="write"] .kl-dot {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: kl-dot 5.2s infinite;
+  }
+  [data-scene="write"] .kl-gaze {
+    animation: kl-follow 5.2s var(--sine) infinite;
+  }
+  [data-scene="wave"] .kl-arm {
+    transform-origin: 72px 64px;
+    animation: kl-wave 3.8s var(--sine) infinite;
+  }
+  [data-scene="read"] .kl-gaze {
+    animation: kl-scan 6s var(--sine) infinite;
+  }
+  [data-scene="look"] .kl-gaze {
+    animation: kl-look 9s var(--sine) infinite;
+  }
+  [data-scene="cheer"] .kl-jump {
+    animation: kl-jump 1.3s infinite;
+  }
+  [data-scene="cheer"] .kl-body {
+    animation: kl-spring 1.3s var(--sine) infinite;
+  }
+  .kl-splash {
+    animation: kl-splash 1.3s ease-out infinite;
+  }
+  [data-scene="sleep"] .kl-body {
+    animation: kl-snooze 4.4s var(--sine) infinite;
+  }
+  [data-scene="sad"] .kl-body {
+    animation: kl-sigh 4.6s var(--sine) infinite;
+  }
+  .kl-z {
+    opacity: 0;
+    animation: kl-drift 4.4s var(--sine) infinite;
+  }
+  .kl-z.kl-late {
+    animation-delay: 0.9s;
+  }
+  .kl-tear {
+    transform-origin: 34px 66px;
+    animation: kl-tear 4.6s infinite;
+  }
+  :is([data-scene="cheer"], [data-scene="sleep"], [data-scene="wave"])
+    .kl-eyes {
+    animation: none;
+  }
+}
+@keyframes kl-enter {
+  0% {
+    transform: scale(1.06, 0.88);
+  }
+  45% {
+    transform: scale(0.98, 1.03);
+  }
+  75% {
+    transform: scale(1.006, 0.992);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes kl-breathe {
+  50% {
+    transform: scale(1.018, 0.972);
+  }
+}
+@keyframes kl-sway {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes kl-blink {
+  0%,
+  45%,
+  49%,
+  53%,
+  100% {
+    transform: none;
+  }
+  47%,
+  51% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes kl-draw {
+  0% {
+    stroke-dashoffset: 1;
+    animation-timing-function: cubic-bezier(0.45, 0.1, 0.4, 1);
+  }
+  38%,
+  84% {
+    stroke-dashoffset: 0;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.7, 0.4);
+  }
+  98%,
+  100% {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes kl-dot {
+  0%,
+  40% {
+    transform: scale(0);
+    animation-timing-function: cubic-bezier(0.34, 1.7, 0.5, 1);
+  }
+  49%,
+  82% {
+    transform: none;
+    animation-timing-function: ease-in;
+  }
+  88%,
+  100% {
+    transform: scale(0);
+  }
+}
+@keyframes kl-follow {
+  0%,
+  100% {
+    transform: translate(0.5px, 0.5px);
+  }
+  20% {
+    transform: translate(3px, -1px);
+  }
+  42%,
+  80% {
+    transform: translate(-3px, -1px);
+  }
+}
+@keyframes kl-wave {
+  0%,
+  58%,
+  100% {
+    transform: rotate(6deg);
+  }
+  9%,
+  27% {
+    transform: rotate(-26deg);
+  }
+  18%,
+  36% {
+    transform: rotate(4deg);
+  }
+  46% {
+    transform: rotate(-20deg);
+  }
+}
+@keyframes kl-scan {
+  0%,
+  100% {
+    transform: translateX(-2.5px);
+  }
+  40% {
+    transform: translateX(2.5px);
+  }
+  50% {
+    transform: translate(-2.5px, 1.5px);
+  }
+  90% {
+    transform: translate(2.5px, 1.5px);
+  }
+}
+@keyframes kl-look {
+  0%,
+  40%,
+  58%,
+  78%,
+  100% {
+    transform: none;
+  }
+  43%,
+  55% {
+    transform: translateX(-3px);
+  }
+  61%,
+  75% {
+    transform: translate(3px, -1px);
+  }
+}
+@keyframes kl-jump {
+  0%,
+  16% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+  }
+  49% {
+    transform: translateY(-11px);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
+  }
+  82%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes kl-spring {
+  0%,
+  100% {
+    transform: none;
+  }
+  9% {
+    transform: scale(1.075, 0.9);
+  }
+  22% {
+    transform: scale(0.955, 1.06);
+  }
+  49% {
+    transform: scale(1.01, 0.99);
+  }
+  78% {
+    transform: scale(0.965, 1.045);
+  }
+  90% {
+    transform: scale(1.07, 0.91);
+  }
+}
+@keyframes kl-splash {
+  0%,
+  12% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  30% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: ease-in;
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+}
+@keyframes kl-snooze {
+  0%,
+  100% {
+    transform: scale(1.055, 0.9);
+  }
+  50% {
+    transform: scale(1.015, 0.95);
+  }
+}
+@keyframes kl-sigh {
+  0%,
+  64%,
+  100% {
+    transform: scale(1.03, 0.94);
+  }
+  30% {
+    transform: scale(0.995, 0.985);
+  }
+}
+@keyframes kl-drift {
+  0% {
+    opacity: 0;
+    transform: translate(-5px, 6px);
+  }
+  35% {
+    opacity: 1;
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: translate(3px, -5px);
+  }
+}
+@keyframes kl-tear {
+  0%,
+  34% {
+    opacity: 0;
+    transform: scale(0.2);
+    animation-timing-function: ease-out;
+  }
+  48% {
+    opacity: 1;
+    transform: none;
+    animation-timing-function: ease-in;
+  }
+  86% {
+    opacity: 1;
+  }
+  94%,
+  100% {
+    opacity: 0;
+    transform: translateY(15px);
+  }
+}

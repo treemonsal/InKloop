@@ -26,6 +26,8 @@ export type Submission = {
   transcription: string;
   feedback: string;
   nextTask: string;
+  /** The answer has been looked at; missing means it is still new. */
+  seen?: boolean;
   handoff?: {
     subject: string;
     language: Notebook["language"];
@@ -70,6 +72,16 @@ export type AppData = {
 export const uid = () => crypto.randomUUID();
 /** Standardname einer Seite an Position n (ab 1). */
 export const pageTitle = (n: number) => `Seite ${n}`;
+/** The next free default name, also after pages were deleted in between. */
+export function nextPageTitle(pages: Page[]) {
+  const taken = new Set(pages.map((p) => p.title));
+  let n = pages.length + 1;
+  while (taken.has(pageTitle(n))) n++;
+  return pageTitle(n);
+}
+/** An answer from the chat that nobody has opened yet. */
+export const isUnread = (s: Submission) =>
+  !!(s.feedback || s.transcription) && !s.seen;
 
 export function newPage(title = "Neue Seite"): Page {
   return {
@@ -92,7 +104,7 @@ export function receiveTask(
   const target = data.notebooks.find((n) => n.id === notebookId);
   if (!target || target.pages.some((p) => p.id === eventId)) return data;
   const page = {
-    ...newPage(pageTitle(target.pages.length + 1)),
+    ...newPage(nextPageTitle(target.pages)),
     id: eventId,
     task,
   };
@@ -573,6 +585,7 @@ function validSubmission(s: unknown): s is Submission {
     typeof s.transcription === "string" &&
     string(s.feedback) &&
     string(s.nextTask) &&
+    (s.seen === undefined || typeof s.seen === "boolean") &&
     (s.handoff === undefined ||
       (record(s.handoff) &&
         string(s.handoff.subject, 150) &&

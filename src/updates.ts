@@ -229,6 +229,7 @@ export function applyBridgeEvents(
         transcription: event.transcription || "",
         feedback: event.feedback || "",
         nextTask: event.nextTask || "",
+        seen: false,
       }));
     if (event.type === "task" && event.task)
       next = receiveTask(
@@ -254,4 +255,18 @@ export function lastEdited(n: Notebook, now = Date.now()) {
     day: "numeric",
     month: "short",
   });
+}
+
+/** Time for today, date and time for anything older. */
+export function shortTime(t: number, now = Date.now()) {
+  const clock = new Date(t).toLocaleTimeString("de-CH", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  if (new Date(t).toDateString() === new Date(now).toDateString()) return clock;
+  const day = new Date(t).toLocaleDateString("de-CH", {
+    day: "numeric",
+    month: "short",
+  });
+  return `${day}, ${clock}`;
 }

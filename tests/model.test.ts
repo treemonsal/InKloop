@@ -5,6 +5,9 @@ import {
   parseBackup,
   validateData,
   receiveTask,
+  isUnread,
+  newPage,
+  nextPageTitle,
   parseResponse,
   chatLink,
   eraseAt,
@@ -399,4 +402,60 @@ test("two windows keep the handwriting of both", async () => {
   const right = structuredClone(base);
   right.notebooks[0].pages = right.notebooks[0].pages.slice(1);
   validateData(mergeWindows(left, base, right));
+});
+
+test("new pages never reuse a name that is still taken", () => {
+  const pages = ["Seite 1", "Seite 3"].map((t) => newPage(t));
+  assert.equal(nextPageTitle(pages), "Seite 4");
+  assert.equal(nextPageTitle([]), "Seite 1");
+});
+test("an answer is new until it was opened, and again after a newer one", async () => {
+  const { applyBridgeEvents, shortTime } = await import("../src/updates.ts");
+  const d = initialData();
+  const page = d.notebooks[1].pages[0];
+  const s: Submission = {
+    id: uid(),
+    createdAt: Date.now(),
+    strokes: [],
+    task: "",
+    transcription: "",
+    feedback: "gut",
+    nextTask: "",
+    seen: true,
+  };
+  page.submissions = [s];
+  assert.equal(isUnread(s), false);
+  const next = applyBridgeEvents(
+    d,
+    [
+      {
+        type: "response",
+        id: "e1",
+        pageId: page.id,
+        submissionId: s.id,
+        feedback: "besser",
+      } as never,
+    ],
+    "c1",
+  );
+  assert.equal(isUnread(next.notebooks[1].pages[0].submissions[0]), true);
+  assert.ok(validateData(next));
+  const now = new Date(2026, 11, 23, 8, 5).getTime();
+  assert.equal(shortTime(now, now), "08:05");
+  assert.match(shortTime(now - 2 * 86400000, now), /^21\. Dez\.?, 08:05$/);
+});
+test("Klecks shows what is true on the shelf", async () => {
+  const { shelfScene } = await import("../src/Klecks.tsx");
+  const calm = {
+    hour: 14,
+    unread: 0,
+    trouble: false,
+    notebooks: 3,
+    started: true,
+  };
+  assert.equal(shelfScene(calm), "write");
+  assert.equal(shelfScene({ ...calm, hour: 23 }), "sleep");
+  assert.equal(shelfScene({ ...calm, hour: 23, unread: 1 }), "cheer");
+  assert.equal(shelfScene({ ...calm, unread: 1, trouble: true }), "sad");
+  assert.equal(shelfScene({ ...calm, notebooks: 0, started: false }), "wave");
 });
