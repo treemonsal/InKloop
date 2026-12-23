@@ -104,7 +104,7 @@ export function LearningPanel({
     </div>
   );
   const importAction = {
-    label: "KI-Antwort übernehmen",
+    label: "Antwort übernehmen",
     icon: ArrowDownToLine,
     run: onImport,
   };

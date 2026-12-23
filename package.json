@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build && node scripts/postbuild.mjs && node scripts/build-worker.mjs",
-    "test": "node --import tsx tests/model.test.ts && node --import tsx tests/integration.test.tsx && node tests/server.test.mjs",
+    "test": "node --import tsx --test tests/*.test.* tests/app/*.test.tsx",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
@@ -20,6 +20,7 @@
     "remark-math": "^6.0.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^4.4.0",

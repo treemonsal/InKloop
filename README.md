@@ -7,9 +7,9 @@ Ein persönliches Lernheft als iPad-PWA: mit Apple Pencil schreiben, eine Lösun
 Inkloop stellt ein persönliches MCP-Plugin für ChatGPT bereit. Nach Aktivierung im Original-Chat kann ChatGPT Aufgaben senden, abgegebene Handschrift als Bild lesen und Transkription sowie Feedback direkt ins Lernheft zurückschreiben. Es nutzt dabei den bestehenden Chat und sein Modell; Inkloop ruft keine KI-API auf.
 
 - App und Chat müssen mit demselben ChatGPT-Konto geöffnet sein. Die private Sites-Anmeldung sichert den Zugriff.
-- In ChatGPT Inkloop als Plugin aktivieren. Danach z. B.: „Sende die nächste Aufgabe mit Inkloop in mein Lernheft.“
+- In ChatGPT Inkloop als Plugin aktivieren. Danach z. B.: «Sende die nächste Aufgabe mit Inkloop in mein Lernheft.»
 - Neu eingehende Aufgaben erhalten je eine eigene Seite. Die aktuelle Seite bleibt offen.
-- Nach **Antwort abgeben** den Plugin-Auftrag in den bestehenden Chat kopieren oder ChatGPT auffordern, die neueste Inkloop-Abgabe zu lesen.
+- Nach **Abgeben** den Plugin-Auftrag in den bestehenden Chat kopieren oder ChatGPT auffordern, die neueste Inkloop-Abgabe zu lesen.
 - Offline erstellte oder fehlgeschlagene Abgaben bleiben im Lernheft. Jede Abgabe zeigt genau einen Zustand: **Lokal gespeichert**, **Abgegeben**, **Übertragung fehlgeschlagen** oder **Feedback erhalten**. Über **An ChatGPT senden** bzw. **Erneut senden** wird dieselbe Abgabe übertragen. Ein gespeicherter Chat-Link gilt nie als Verbindung; verbunden ist nur das erreichbare Plugin.
 - Die Antwort wird bei geöffnetem Online-Lernheft automatisch abgeholt (alle sechs Sekunden und beim Zurückwechseln). Der Chat selbst wird nicht automatisch angeschrieben. Beim Eintreffen zeigt Inkloop einen Hinweis, Abschrift und Feedback stehen im Lernbereich. Nicht abgeholte Antworten und Aufgaben bleiben 90 Tage auf dem Server.
 - Die Bridge speichert bewusst abgegebene PNGs, Aufgaben, Antworten und den Lernheftindex privat in R2, getrennt nach der von Sites bestätigten Nutzer-ID. Nicht abgegebene Handschrift bleibt lokal.
@@ -20,9 +20,9 @@ Inkloop stellt ein persönliches MCP-Plugin für ChatGPT bereit. Nach Aktivierun
 1. In Safari öffnen, dann **Teilen → Zum Home-Bildschirm**. Ab dann möglichst immer über dieses Symbol öffnen, damit dieselben lokalen Daten verwendet werden.
 2. Optional vier Handschriftproben anlegen. Diese beschrifteten Beispiele werden auf Wunsch unter das Abgabebild gesetzt. Das ist eine Lesehilfe, kein Modelltraining und keine Genauigkeitsgarantie.
 3. In der Lernheftübersicht ein Heft öffnen. Inkloop öffnet dessen letzte benutzte Seite. Der Lernbereich öffnet sich auf Abruf: im Querformat neben dem Blatt, im Hochformat darüber. Seitenleiste und Lernbereich lassen sich mit dem Finger wegwischen. Aufgabe einfügen und mit Pencil oder Finger schreiben. Zwei Finger scrollen, ein waagrechter Wisch mit zwei Fingern blättert.
-4. **Antwort abgeben** erstellt einen unveränderlichen Stand deiner Lösung und ein PNG auf weissem Hintergrund. Bild und Anweisung kopieren/teilen und im Original-Chat einfügen. Ein gespeicherter Chat-Link führt zu derselben Unterhaltung.
-5. Die KI zuerst originalgetreu transkribieren und danach Feedback geben lassen. Ihren JSON-Codeblock unter **KI-Antwort übernehmen** einfügen. Abschrift, Feedback und nächste Aufgabe werden getrennt angezeigt. Normaler Text wird als Feedback gespeichert. Markdown, Tabellen und LaTeX werden unterstützt.
-6. Regelmässig unter **Einstellungen → Sicherung laden** eine JSON-Sicherung herunterladen. Wiederherstellen ersetzt nach Bestätigung alle lokalen Daten. Auch Sicherungen über 40 MB können eingelesen werden.
+4. **Abgeben** erstellt einen unveränderlichen Stand deiner Lösung und ein PNG auf weissem Hintergrund. Bild und Anweisung kopieren/teilen und im Original-Chat einfügen. Ein gespeicherter Chat-Link führt zu derselben Unterhaltung.
+5. Die KI zuerst originalgetreu transkribieren und danach Feedback geben lassen. Ihren JSON-Codeblock im Lernbereich unter **Antwort übernehmen** einfügen. Abschrift, Feedback und nächste Aufgabe werden getrennt angezeigt. Normaler Text wird als Feedback gespeichert. Markdown, Tabellen und LaTeX werden unterstützt.
+6. Regelmässig unter **Einstellungen → Sicherung herunterladen** eine JSON-Sicherung ablegen. Wiederherstellen ersetzt nach Bestätigung alle lokalen Daten. Auch Sicherungen über 40 MB können eingelesen werden.
 
 ## Bewusste Grenzen
 
@@ -32,7 +32,7 @@ Inkloop stellt ein persönliches MCP-Plugin für ChatGPT bereit. Nach Aktivierun
 - Das Lernheft funktioniert nach vollständigem ersten Laden auch offline. Der KI-Chat benötigt Internet. Die Service-Worker-Aktualisierung aktiviert sich nach dem Schliessen alter Inkloop-Fenster.
 - Beim Löschen einer Seite kannst du zwischen lokalem Löschen und Löschen inklusive Serverkopien wählen. Die zweite Option entfernt auch Bilder und Rückmeldungen aus der Inkloop Bridge. Bereits in einen Chat übertragene Inhalte verwaltest du dort.
 - Der Radierer löscht, was er berührt; Kritzeln über Schrift löscht bewusst nichts. Rückgängig/Wiederholen gilt für die Sitzung und die jeweilige Seite. Abgaben behalten ihre eigenen Strichkopien.
-- Pencil-Druck wird aus Pointer Events übernommen. Handballeneingabe wird im Pencil-Modus ignoriert. Echtes Schreibgefühl und iPad-Clipboard/Share benötigen einen Gerätetest.
+- Pencil-Druck wird aus Pointer Events übernommen. Handballeneingabe wird im Pencil-Modus ignoriert, auch für Gesten: Was beim Schreiben aufliegt, blättert und scrollt nicht. Echtes Schreibgefühl und iPad-Clipboard/Share benötigen einen Gerätetest.
 
 ## Entwicklung
 
@@ -49,7 +49,20 @@ Die Web-App wird zunächst statisch in `dist/` gebaut. Der anschliessende Worker
 
 ## Architektur
 
-- React + TypeScript + Vite, Lucide für Symbole. `App.tsx` orchestriert; Bibliothek, Lernbereich, Dialoge, Speicher- und Bridge-Hooks liegen in eigenen Modulen. Gestaltung in einem einzigen `app.css` mit Tokens; Regeln für Farbe, Schrift, Raster, Material, Bewegung und Abgabezustände stehen in `docs/DESIGN.md`.
+- React + TypeScript + Vite, Lucide für Symbole.
+
+| Wo                                            | Was                                                        |
+| --------------------------------------------- | ---------------------------------------------------------- |
+| `App.tsx`                                     | lädt den Speicher, zeigt Anmeldung, Ladefehler oder `Desk` |
+| `Desk.tsx`                                    | Heftübersicht und Schreibtisch, verbindet alles Weitere    |
+| `Canvas.tsx`, `ink.ts`                        | Schreibfläche, Stift und Hand, Bildexport                  |
+| `model.ts`, `edits.ts`, `updates.ts`          | Daten, Änderungen daran, Zusammenführen zweier Fenster     |
+| `storage.ts`, `usePersistence.ts`             | IndexedDB                                                  |
+| `bridge.ts`, `useBridgeSync.ts`               | Verbindung zum Plugin                                      |
+| `Sheets.tsx`, `DeskSheets.tsx`, `useSheet.ts` | Dialoge und welcher davon offen ist                        |
+| `app.css`, `styles/`                          | Gestaltung, Regeln in `docs/DESIGN.md`                     |
+| `worker/index.js`                             | MCP-Werkzeuge und private Bridge auf dem Server            |
+
 - Eigene Canvas-Schreibfläche mit logischen 900 × 1200 Punkten, Pencil-Druck, Pointer Capture, gebündelten Pointer Events und Bildexport.
 - IndexedDB-Speicherung mit einem Datensatz pro Seite: Gespeichert werden nur geänderte Seiten, atomar zusammen mit dem Index. Hat ein anderes Fenster dazwischen geschrieben, führt Inkloop beide Stände zusammen; Striche beider Fenster bleiben erhalten. Ältere Einzel-Datensätze werden beim ersten Laden migriert. Fehler sperren bestehende Daten vor einem versehentlichen Neustart; Änderungen anderer Fenster lösen einen Neuladehinweis aus.
 - Wiederherstellung mit Formatprüfung, gültigen Chat-URLs und eindeutigen IDs.
@@ -59,5 +72,3 @@ Die Web-App wird zunächst statisch in `dist/` gebaut. Der anschliessende Worker
 ## Designreferenzen
 
 [Apple Design](https://github.com/treemonsal/Kleiderschrank/blob/main/.claude/skills/apple-design/SKILL.md) und [Claude-Look der Kleiderschrank-App](https://github.com/treemonsal/Kleiderschrank/blob/main/design/CLAUDE_LOOK.md). Bewegung reduziert sich bei entsprechender Systemeinstellung; Transparenz und Kontrast berücksichtigen die Systemeinstellungen.
-
-Das persönliche Inkloop-Plugin wurde von Sites erstellt; Plugin Management bestätigt es als bereits installiert. Aktiviere Inkloop im gewünschten ChatGPT-Chat. Eine Live-Tool-Ausführung aus genau diesem Chat konnte in der Entwicklungssitzung nicht verifiziert werden, weil die neu installierten Tools dort noch nicht im Werkzeugkatalog erschienen.

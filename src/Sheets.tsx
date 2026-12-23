@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowDownToLine,
   ArrowRight,
@@ -18,6 +18,7 @@ import {
   Upload,
 } from "lucide-react";
 import InkCanvas from "./Canvas";
+import { pluginRequest, type Prepared } from "./handoff";
 import { Klecks } from "./Klecks";
 import {
   chatLink,
@@ -31,12 +32,12 @@ import {
   type Stroke,
   type Submission,
 } from "./model";
+import { INK_PALETTE } from "./palette";
 import { download } from "./storage";
 import { IconButton, Modal } from "./ui";
 import { shortTime } from "./updates";
+import type { Notify } from "./useToast";
 
-export const INK_PALETTE = ["#f4f5f7", "#a9abb2", "#3976e8"];
-export const INK_NAMES = ["Weiss", "Grau", "Blau"];
 const SAMPLE_LABELS = [
   "a g q y z · b d p · m n u · I l 1",
   "0 O · 1 7 · 2 Z · 5 S · 8 B · 6 9",
@@ -345,15 +346,16 @@ export function ImportSheet({
   );
 }
 
-export type Prepared = {
-  blob: Blob;
-  url: string;
-  prompt: string;
-  submission: Submission;
-  shared: boolean;
-  /** The upload was attempted and failed. */
-  failed: boolean;
-};
+/** The picture as an address for as long as it is on screen. */
+function useObjectUrl(blob: Blob) {
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    const next = URL.createObjectURL(blob);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [blob]);
+  return url;
+}
 
 export function SubmitSheet({
   prepared,
@@ -371,11 +373,12 @@ export function SubmitSheet({
   chatUrl: string;
   fileName: string;
   onClose: () => void;
-  notify: (message: string, kind?: "success" | "info" | "error") => void;
+  notify: Notify;
   copyText: (text: string) => Promise<boolean>;
 }) {
   const [copied, setCopied] = useState<"none" | "done" | "manual">("none");
-  const pluginPrompt = `Lies meine Inkloop-Abgabe ${prepared.submission.id} mit dem Inkloop-Plugin. Transkribiere die Handschrift originalgetreu, gib anschliessend Lernfeedback und speichere beides mit inkloop_write_response zurück. Nutze den Kontext unseres Chats.`;
+  const request = pluginRequest(prepared.submission.id);
+  const url = useObjectUrl(prepared.blob);
   const copyImage = async () => {
     try {
       if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined")
@@ -404,8 +407,8 @@ export function SubmitSheet({
   };
   const manual = (
     <div className="handoff">
-      <a href={prepared.url} download={fileName} className="handoff-preview">
-        <img src={prepared.url} alt="Deine Antwort als Bild" />
+      <a href={url} download={fileName} className="handoff-preview">
+        <img src={url} alt="Deine Antwort als Bild" />
       </a>
       <div className="handoff-actions">
         <button className="secondary" onClick={() => void copyImage()}>
@@ -462,9 +465,7 @@ export function SubmitSheet({
                 <button
                   className={copied === "none" ? "primary" : "secondary"}
                   onClick={async () =>
-                    setCopied(
-                      (await copyText(pluginPrompt)) ? "done" : "manual",
-                    )
+                    setCopied((await copyText(request)) ? "done" : "manual")
                   }
                 >
                   <Copy /> {copied === "none" ? "Kopieren" : "Erneut kopieren"}
@@ -490,7 +491,7 @@ export function SubmitSheet({
             <textarea
               className="field large"
               aria-label="Auftrag für ChatGPT"
-              value={pluginPrompt}
+              value={request}
               readOnly
             />
           )}
@@ -575,11 +576,36 @@ function ChatForm({
   );
 }
 
+export function RestoreSheet({
+  onClose,
+  onBackup,
+  onRestore,
+}: {
+  onClose: () => void;
+  onBackup: () => void;
+  onRestore: () => void;
+}) {
+  return (
+    <Modal title="Sicherung laden?" onClose={onClose}>
+      <p className="sheet-text">
+        Ersetzt alle Lernhefte und Schriftproben auf diesem Gerät.
+      </p>
+      <div className="sheet-actions stacked">
+        <button className="secondary block" onClick={onBackup}>
+          <Download /> Aktuellen Stand zuerst sichern
+        </button>
+        <button className="danger block" onClick={onRestore}>
+          Durch Sicherung ersetzen
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export function SettingsSheet({
   data,
   notebook,
   chatUrl,
-  restoring,
   hosted,
   bridgeReady,
   onClose,
@@ -587,14 +613,12 @@ export function SettingsSheet({
   onSaveChat,
   onBackup,
   onPickRestore,
-  onConfirmRestore,
   onHelp,
   notify,
 }: {
   data: AppData;
   notebook?: Notebook;
   chatUrl: string;
-  restoring: boolean;
   hosted: boolean;
   bridgeReady: boolean;
   onClose: () => void;
@@ -602,26 +626,9 @@ export function SettingsSheet({
   onSaveChat: (url: string) => void;
   onBackup: () => void;
   onPickRestore: () => void;
-  onConfirmRestore: () => void;
   onHelp: () => void;
-  notify: (message: string, kind?: "success" | "info" | "error") => void;
+  notify: Notify;
 }) {
-  if (restoring)
-    return (
-      <Modal title="Sicherung laden?" onClose={onClose}>
-        <p className="sheet-text">
-          Ersetzt alle Lernhefte und Schriftproben auf diesem Gerät.
-        </p>
-        <div className="sheet-actions stacked">
-          <button className="secondary block" onClick={onBackup}>
-            <Download /> Aktuellen Stand zuerst sichern
-          </button>
-          <button className="danger block" onClick={onConfirmRestore}>
-            Durch Sicherung ersetzen
-          </button>
-        </div>
-      </Modal>
-    );
   const chatgpt = data.settings.provider === "chatgpt";
   return (
     <Modal title="Einstellungen" onClose={onClose}>
@@ -723,7 +730,6 @@ export function PageMenuSheet({
   page,
   zoom,
   busy,
-  error,
   onClose,
   onZoom,
   onPatch,
@@ -736,16 +742,25 @@ export function PageMenuSheet({
   page: Page;
   zoom: number;
   busy: boolean;
-  error: string;
   onClose: () => void;
   onZoom: (zoom: number) => void;
   onPatch: (patch: Partial<Page>) => void;
   onDuplicate: () => void;
-  onSaveImage: () => void;
+  onSaveImage: () => Promise<void>;
   onClear: () => void;
-  onDelete: (includeServer: boolean) => void;
+  onDelete: (everywhere: boolean) => Promise<void>;
 }) {
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState(false),
+    [error, setError] = useState("");
+  const attempt = (job: Promise<void>, failure: string) => {
+    setError("");
+    job.catch(() => setError(failure));
+  };
+  const remove = (everywhere: boolean) =>
+    attempt(
+      onDelete(everywhere),
+      "Serverkopien nicht gelöscht. Die Seite bleibt. Erneut versuchen.",
+    );
   // Anything that may have reached the server offers to remove it there too.
   const shared = page.submissions.some(
     (s) => s.handoff?.sent || s.handoff?.failed,
@@ -813,7 +828,9 @@ export function PageMenuSheet({
         <button
           className="row row-button"
           disabled={!page.strokes.length || busy}
-          onClick={onSaveImage}
+          onClick={() =>
+            attempt(onSaveImage(), "Das Bild konnte nicht erstellt werden.")
+          }
         >
           <Download /> Als Bild speichern
         </button>
@@ -839,7 +856,7 @@ export function PageMenuSheet({
               <button
                 className="secondary"
                 disabled={busy}
-                onClick={() => onDelete(false)}
+                onClick={() => remove(false)}
               >
                 Nur hier löschen
               </button>
@@ -847,9 +864,9 @@ export function PageMenuSheet({
             <button
               className="danger"
               disabled={busy}
-              onClick={() => onDelete(shared)}
+              onClick={() => remove(shared)}
             >
-              {shared ? "Auch Serverkopien" : "Löschen"}
+              {shared ? "Überall löschen" : "Löschen"}
             </button>
           </div>
         )}
@@ -879,7 +896,7 @@ export function HelpSheet({ onClose }: { onClose: () => void }) {
     ],
     [
       "Feedback",
-      "Mit Plugin erscheint es im Lernbereich. Sonst die Antwort aus dem Chat mit «KI-Antwort übernehmen» einfügen.",
+      "Mit Plugin erscheint es im Lernbereich. Sonst die Antwort aus dem Chat mit «Antwort übernehmen» einfügen.",
     ],
     [
       "Sichern",

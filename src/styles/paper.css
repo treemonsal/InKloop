@@ -1,0 +1,110 @@
+/* Writing surface: behaviour the pen input depends on --------------------- */
+.paper-scroll {
+  position: absolute;
+  inset: 0;
+  padding-top: var(--bar);
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+  background: var(--bg);
+}
+.paper-holder {
+  position: relative;
+  min-height: 100%;
+}
+.paper {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  flex-shrink: 0;
+  min-width: 100%;
+  background-color: var(--paper);
+  overflow: hidden;
+  transform-origin: top left;
+}
+.paper-grid {
+  background-image:
+    linear-gradient(var(--paper-rule) 1px, transparent 1px),
+    linear-gradient(90deg, var(--paper-rule) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.paper-ruled {
+  background-image: linear-gradient(var(--paper-rule) 1px, transparent 1px);
+  background-size: 100% 32px;
+}
+.paper-dots {
+  background-image: radial-gradient(var(--paper-dot) 0.8px, transparent 0.8px);
+  background-size: 24px 24px;
+}
+.notebook-sheet.paper-grid,
+.page-thumb.paper-grid {
+  background-size: 8px 8px;
+}
+.notebook-sheet.paper-ruled,
+.page-thumb.paper-ruled {
+  background-size: 100% 10px;
+}
+.notebook-sheet.paper-dots,
+.page-thumb.paper-dots {
+  background-size: 8px 8px;
+}
+.paper-margin {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 9%;
+  width: 1px;
+  background: var(--paper-rule);
+  pointer-events: none;
+}
+.paper canvas,
+.paper .paper-ink {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.paper .paper-ink {
+  pointer-events: none;
+}
+.paper-scroll.turn-next .paper-holder {
+  animation: turn-next var(--t-enter) var(--ease-out);
+}
+.paper-scroll.turn-previous .paper-holder {
+  animation: turn-previous var(--t-enter) var(--ease-out);
+}
+@keyframes turn-next {
+  from {
+    opacity: 0.3;
+    transform: translateX(24px);
+  }
+}
+@keyframes turn-previous {
+  from {
+    opacity: 0.3;
+    transform: translateX(-24px);
+  }
+}
+.sample-surface {
+  height: clamp(170px, 32dvh, 260px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: var(--r-group);
+  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--paper);
+}
+.sample-surface > .paper {
+  width: 100%;
+  max-width: 100%;
+}

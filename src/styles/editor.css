@@ -1,0 +1,224 @@
+/* Editor shell ------------------------------------------------------------ */
+.editor {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+.topbar {
+  position: absolute;
+  z-index: 20;
+  inset: 0 0 auto;
+  height: var(--bar);
+  padding: var(--top-clearance) max(8px, env(safe-area-inset-right)) 0
+    max(8px, env(safe-area-inset-left));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  background: var(--bar-material);
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: 0 1px 0 var(--line);
+}
+.bar-start,
+.bar-end {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.bar-end {
+  justify-content: flex-end;
+  gap: 6px;
+}
+.back {
+  width: auto;
+  padding: 0 10px 0 4px;
+  color: var(--accent);
+  font-weight: 500;
+}
+.back .lucide {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2;
+}
+.title {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px 0 6px;
+  line-height: 1.2;
+}
+.title strong {
+  font-size: var(--fs-m);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.title small {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.title-count {
+  margin-left: 6px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.panel-toggle {
+  position: relative;
+  width: auto;
+  padding: 0 12px;
+  gap: 8px;
+  font-weight: 500;
+}
+.panel-toggle[aria-expanded="true"] {
+  background: var(--raised);
+  color: var(--accent);
+}
+.panel-toggle.has-feedback::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: 28px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.panel-toggle.has-feedback[aria-expanded="true"]::after {
+  display: none;
+}
+.submit-button {
+  padding: 0 16px 0 12px;
+}
+
+/* Ink tools capsule and popover */
+.ink-tools {
+  position: relative;
+  justify-self: center;
+}
+.capsule {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.06);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.capsule .icon-button {
+  color: var(--text-2);
+}
+.capsule .icon-button.active {
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}
+.capsule-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--line-strong);
+}
+.swatch {
+  width: var(--size, 13px);
+  height: var(--size, 13px);
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  transition:
+    width var(--t-state) var(--ease-out),
+    height var(--t-state) var(--ease-out);
+}
+.popover {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  left: 50%;
+  display: grid;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--line),
+    var(--shadow);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%) translateY(-6px) scale(0.96);
+  transform-origin: 50% 0;
+  transition:
+    opacity var(--t-exit) var(--ease-in),
+    transform var(--t-exit) var(--ease-in),
+    visibility 0s linear var(--t-exit);
+}
+.popover.open {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%);
+  transition:
+    opacity var(--t-state) var(--ease-out),
+    transform var(--t-enter) var(--ease-out),
+    visibility 0s;
+}
+.popover-row {
+  display: flex;
+  gap: 4px;
+}
+.swatch-choice,
+.width-choice {
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  border-radius: 50%;
+  transition: background-color var(--t-state) ease;
+}
+.swatch-choice::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+.swatch-choice.selected,
+.width-choice.selected {
+  background: var(--raised);
+}
+.swatch-choice.selected::before {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--ink);
+}
+.width-choice span {
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+/* Workspace: the sheet runs under the bar */
+.workspace {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.workspace.panel-open {
+  grid-template-columns: minmax(0, 1fr) var(--panel);
+}
+.writing-area {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}

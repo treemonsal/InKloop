@@ -10,7 +10,8 @@ import {
 } from "./model";
 export const PAGE_W = 900,
   PAGE_H = 1200;
-const colorMap: Record<string, string> = {
+/** Ink for the white paper of a submission; on screen the page is always dark. */
+const ON_WHITE: Record<string, string> = {
   "#f4f5f7": "#222329",
   "#a9abb2": "#5c6069",
   "#a7c4ff": "#30518f",
@@ -21,13 +22,7 @@ const colorMap: Record<string, string> = {
   "#a9bed7": "#315b88",
   "#c1acd6": "#704d91",
 };
-export function displayInkColor(color: string, light: boolean) {
-  if (!light) return color;
-  if (color === "#f4f5f7") return "#141413";
-  if (color === "#a9abb2") return "#5e5d59";
-  if (color === "#3976e8") return "#963f29";
-  return colorMap[color] || color;
-}
+const onWhite = (stroke: Stroke) => ON_WHITE[stroke.color] ?? stroke.color;
 
 type PathWriter = Pick<
   CanvasRenderingContext2D,
@@ -108,8 +103,7 @@ function traceStroke(path: PathWriter, stroke: Stroke, preview = false) {
 export function drawStroke(
   ctx: CanvasRenderingContext2D,
   stroke: Stroke,
-  light = false,
-  color = light ? colorMap[stroke.color] || stroke.color : stroke.color,
+  color = stroke.color,
   preview = false,
 ) {
   ctx.save();
@@ -224,10 +218,8 @@ export function paintSvgStroke(path: SVGPathElement, stroke: Stroke) {
     true,
   );
   path.setAttribute("d", commands.join(""));
-  path.style.setProperty("--ink-light", displayInkColor(stroke.color, true));
-  const color = `var(--ink-display, ${stroke.color})`;
-  path.setAttribute("fill", paint === "fill" ? color : "none");
-  path.setAttribute("stroke", paint === "stroke" ? color : "none");
+  path.setAttribute("fill", paint === "fill" ? stroke.color : "none");
+  path.setAttribute("stroke", paint === "stroke" ? stroke.color : "none");
   path.setAttribute("stroke-width", String(stroke.width));
   path.setAttribute(
     "stroke-linecap",
@@ -261,6 +253,18 @@ function wrappedText(
   }
   return top;
 }
+/** A file name every system accepts: "Französisch" becomes "franzoesisch". */
+export function imageName(subject: string) {
+  const slug = subject
+    .toLowerCase()
+    .replace(/[äöü]/g, (c) => ({ ä: "ae", ö: "oe", ü: "ue" })[c] ?? c)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return `inkloop-${slug || "antwort"}.png`;
+}
+
 export async function submissionImage(
   n: Notebook,
   s: Submission,
@@ -282,7 +286,7 @@ export async function submissionImage(
   ctx.fillText("MEINE ANTWORT · Handschrift unverändert", 50, 78);
   ctx.save();
   ctx.translate(50, 110);
-  for (const st of s.strokes) drawStroke(ctx, st, true);
+  for (const st of s.strokes) drawStroke(ctx, st, onWhite(st));
   ctx.restore();
   let y = 1360;
   for (let i = 0; i < samples.length; i++) {
@@ -309,7 +313,7 @@ export async function submissionImage(
       ctx.translate(35, y + 86);
       ctx.scale(scale, scale);
       ctx.translate(-minX + 10, -minY + 10);
-      for (const st of sample.strokes) drawStroke(ctx, st, true);
+      for (const st of sample.strokes) drawStroke(ctx, st, onWhite(st));
       ctx.restore();
     }
     y += 240;
@@ -335,16 +339,11 @@ export function bounds(strokes: Stroke[]) {
     }
   return { x0, y0, x1, y1 };
 }
-export function thumbnail(
-  canvas: HTMLCanvasElement,
-  strokes: Stroke[],
-  light: boolean,
-) {
+export function thumbnail(canvas: HTMLCanvasElement, strokes: Stroke[]) {
   canvas.width = 180;
   canvas.height = 240;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   ctx.scale(0.2, 0.2);
-  for (const s of strokes)
-    drawStroke(ctx, s, false, displayInkColor(s.color, light));
+  for (const s of strokes) drawStroke(ctx, s);
 }

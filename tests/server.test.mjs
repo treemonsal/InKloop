@@ -64,6 +64,25 @@ const rpc = async (name, args = {}, actor = "alice") =>
       env,
     )
   ).json();
+/** What an open notebook gets on its next poll, `wait` ms from now. */
+const poll = async (actor = "alice", after = "", wait = 3100) => {
+  const now = Date.now;
+  Date.now = () => now() + wait;
+  try {
+    const response = await worker.fetch(
+      request(
+        "/api/bridge?after=" + encodeURIComponent(after),
+        "GET",
+        undefined,
+        actor,
+      ),
+      env,
+    );
+    return await response.json();
+  } finally {
+    Date.now = now;
+  }
+};
 const submit = async (
   actor = "alice",
   id = "submission-1",
@@ -162,7 +181,7 @@ test("MCP responses and tasks return to browser through stable cursor pagination
     language: "en",
   });
   assert.ok(!task.result.isError);
-  const status = await (await worker.fetch(request("/api/bridge"), env)).json();
+  const status = await poll();
   assert.equal(status.events.length, 2);
   assert.ok(
     status.events.some(
@@ -172,16 +191,9 @@ test("MCP responses and tasks return to browser through stable cursor pagination
   assert.ok(
     status.events.some((e) => e.type === "task" && e.language === "en"),
   );
-  const later = await (
-    await worker.fetch(
-      request("/api/bridge?after=" + encodeURIComponent(status.cursor)),
-      env,
-    )
-  ).json();
+  const later = await poll("alice", status.cursor);
   assert.deepEqual(later.events, []);
-  const other = await (
-    await worker.fetch(request("/api/bridge", "GET", undefined, "bob"), env)
-  ).json();
+  const other = await poll("bob");
   assert.deepEqual(other.events, []);
   assert.equal(
     (
@@ -192,6 +204,40 @@ test("MCP responses and tasks return to browser through stable cursor pagination
       })
     ).result.isError,
     true,
+  );
+});
+test("an answer that is written slowly is not skipped by a faster later one", async () => {
+  const actor = "slow";
+  await submit(actor, "first", "page-1");
+  await submit(actor, "second", "page-1");
+  const answer = (id) =>
+    rpc(
+      "inkloop_write_response",
+      { submission_id: id, transcription: id, feedback: id },
+      actor,
+    );
+  // The first answer has its time already but reaches the storage last.
+  const put = env.BUCKET.put;
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  env.BUCKET.put = async function (key, ...rest) {
+    if (key.includes("/events/")) {
+      env.BUCKET.put = put;
+      await held;
+    }
+    return put.call(this, key, ...rest);
+  };
+  const first = answer("first");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await answer("second");
+  const early = await poll(actor, "", 0);
+  assert.deepEqual(early, { ok: true, events: [], cursor: "" });
+  release();
+  await first;
+  const status = await poll(actor, early.cursor);
+  assert.deepEqual(
+    status.events.map((e) => e.submissionId),
+    ["first", "second"],
   );
 });
 test("MCP discovery and tool list expose all four operations", async () => {
@@ -366,9 +412,7 @@ test("chat responses older than the retention window are pruned on the next writ
   );
   assert.ok(!response.result.isError);
   assert.equal(env.BUCKET.objects.has(stale), false);
-  const events = await (
-    await worker.fetch(request("/api/bridge", "GET", undefined, actor), env)
-  ).json();
+  const events = await poll(actor);
   assert.equal(events.events.length, 1);
   assert.equal(events.events[0].submissionId, "fresh");
 });

@@ -28,14 +28,16 @@ export type Submission = {
   nextTask: string;
   /** The answer has been looked at; missing means it is still new. */
   seen?: boolean;
-  handoff?: {
-    subject: string;
-    language: Notebook["language"];
-    samples: Sample[];
-    sent: boolean;
-    /** Last upload to the plugin bridge failed; cleared once it succeeds. */
-    failed?: boolean;
-  };
+  handoff?: Handoff;
+};
+/** What was handed in along with the ink, and whether the plugin has it. */
+export type Handoff = {
+  subject: string;
+  language: Notebook["language"];
+  samples: Sample[];
+  sent: boolean;
+  /** Last upload to the plugin bridge failed; cleared once it succeeds. */
+  failed?: boolean;
 };
 
 export type SubmissionState = "local" | "sent" | "failed" | "answered";
@@ -92,6 +94,22 @@ export function newPage(title = "Neue Seite"): Page {
     paper: "grid",
     updatedAt: Date.now(),
     submissions: [],
+  };
+}
+/** A copy of the page as it is now; later writing never changes it. */
+export function newSubmission(
+  page: Page,
+  more: Partial<Submission> = {},
+): Submission {
+  return {
+    id: uid(),
+    createdAt: Date.now(),
+    strokes: structuredClone(page.strokes),
+    task: page.task,
+    transcription: "",
+    feedback: "",
+    nextTask: "",
+    ...more,
   };
 }
 export function receiveTask(
@@ -369,186 +387,6 @@ export function eraseAlong(
   return changed ? remaining : strokes;
 }
 
-function eraseScratchedWords(
-  strokes: Stroke[],
-  from: Point,
-  to: Point,
-  radius: number,
-) {
-  const clipped = eraseAlong(strokes, from, to, radius);
-  if (clipped === strokes) return strokes;
-
-  const glyphs = strokes
-    .flatMap((stroke) => {
-      if (stroke.tool !== "pen" || !stroke.points.length) return [];
-      let left = Infinity,
-        right = -Infinity,
-        top = Infinity,
-        bottom = -Infinity;
-      for (const { x, y } of stroke.points) {
-        left = Math.min(left, x);
-        right = Math.max(right, x);
-        top = Math.min(top, y);
-        bottom = Math.max(bottom, y);
-      }
-      const height = bottom - top;
-      if (right - left > Math.max(34, height * 11) || height > 64) return [];
-      return [{ stroke, left, right, top, bottom, height }];
-    })
-    .sort((a, b) => a.left - b.left);
-
-  const survivors = new Set(clipped);
-  const words = new Set<Stroke>();
-  for (const anchor of glyphs) {
-    if (survivors.has(anchor.stroke) || words.has(anchor.stroke)) continue;
-    const height = Math.max(12, Math.min(34, anchor.height));
-    const gap = Math.max(5, Math.min(12, height * 0.42));
-    const row = glyphs.filter(
-      (g) =>
-        g.height <= height * 1.8 &&
-        g.bottom >= anchor.top - height * 0.35 &&
-        g.top <= anchor.bottom + height * 0.35 &&
-        Math.abs(g.top + g.bottom - (anchor.top + anchor.bottom)) <=
-          height * 1.4,
-    );
-    const index = row.indexOf(anchor);
-    if (index < 0) continue;
-    let start = 0,
-      end = 0;
-    while (end < row.length) {
-      start = end;
-      let right = row[end++].right;
-      while (end < row.length && row[end].left - right <= gap) {
-        right = Math.max(right, row[end++].right);
-      }
-      if (index < end) break;
-    }
-    const word = row.slice(start, end);
-    if (
-      word.length > 1 ||
-      (anchor.height >= 7 && anchor.stroke.points.length >= 5)
-    ) {
-      for (const glyph of word) words.add(glyph.stroke);
-      const left = word[0].left;
-      const right = Math.max(...word.map((glyph) => glyph.right));
-      const top = Math.min(...word.map((glyph) => glyph.top));
-      for (const glyph of glyphs) {
-        if (
-          glyph.left >= left &&
-          glyph.right <= right &&
-          glyph.height <= 4 &&
-          glyph.right - glyph.left <= 6 &&
-          glyph.bottom < top &&
-          top - glyph.bottom <= height * 0.68
-        ) {
-          words.add(glyph.stroke);
-        }
-      }
-    }
-  }
-  return words.size
-    ? eraseAlong(
-        strokes.filter((stroke) => !words.has(stroke)),
-        from,
-        to,
-        radius,
-      )
-    : clipped;
-}
-
-export function eraseScratch(
-  strokes: Stroke[],
-  points: Point[],
-  duration: number,
-) {
-  if (!strokes.length || points.length < 4 || duration > 1650) return strokes;
-
-  // Look for three overlapping sweeps, independent of the writing angle.
-  for (let axis = 0; axis < 8; axis++) {
-    const angle = (axis * Math.PI) / 8;
-    const dx = Math.cos(angle),
-      dy = Math.sin(angle);
-    const projected = points.map(({ x, y }) => ({
-      along: x * dx + y * dy,
-      across: y * dx - x * dy,
-    }));
-    const turns = [0];
-    let extreme = 0;
-    let direction = 0;
-    for (let i = 1; i < projected.length; i++) {
-      const delta = projected[i].along - projected[extreme].along;
-      if (!direction) {
-        if (Math.abs(delta) >= 7) {
-          direction = Math.sign(delta);
-          extreme = i;
-        }
-      } else if (delta * direction > 0) {
-        extreme = i;
-      } else if (delta * direction <= -7) {
-        turns.push(extreme);
-        direction = -direction;
-        extreme = i;
-      }
-    }
-    if (extreme !== turns.at(-1)) turns.push(extreme);
-
-    for (let i = 3; i < turns.length; i++) {
-      const [a, b, c, d] = turns.slice(i - 3, i + 1);
-      const edges = [a, b, c, d].map((j) => projected[j].along);
-      const low = Math.max(
-        Math.min(edges[0], edges[1]),
-        Math.min(edges[1], edges[2]),
-        Math.min(edges[2], edges[3]),
-      );
-      const high = Math.min(
-        Math.max(edges[0], edges[1]),
-        Math.max(edges[1], edges[2]),
-        Math.max(edges[2], edges[3]),
-      );
-      if (high - low < 13 || high - low > 420) continue;
-
-      // Restrict the erase corridor to the part crossed in all three sweeps.
-      let top = Infinity,
-        bottom = -Infinity;
-      for (let j = a + 1; j <= d; j++) {
-        const before = projected[j - 1],
-          after = projected[j];
-        const range = bandInterval(before.along, after.along, low, high);
-        if (!range) continue;
-        const [from, to] = range;
-        const start = before.across + (after.across - before.across) * from;
-        const end = before.across + (after.across - before.across) * to;
-        top = Math.min(top, start, end);
-        bottom = Math.max(bottom, start, end);
-      }
-      const height = bottom - top;
-      if (height > Math.min(38, (high - low) * 0.76)) continue;
-      const middle = (top + bottom) / 2;
-      const radius = Math.min((high - low) / 2, height / 2 + 7);
-      const at = (u: number): Point => ({
-        x: u * dx - middle * dy,
-        y: u * dy + middle * dx,
-        p: 0.5,
-      });
-      const erased = eraseScratchedWords(
-        strokes,
-        at(low + radius),
-        at(high - radius),
-        radius,
-      );
-      if (erased !== strokes) return erased;
-    }
-  }
-  return strokes;
-}
-
-export function eraseAt(
-  strokes: Stroke[],
-  point: Point,
-  radius: number,
-): Stroke[] {
-  return eraseAlong(strokes, point, point, radius);
-}
 const record = (x: unknown): x is Record<string, unknown> =>
   !!x && typeof x === "object" && !Array.isArray(x);
 export const MAX_TEXT_LENGTH = 200_000;

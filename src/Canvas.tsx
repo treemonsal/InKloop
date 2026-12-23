@@ -1,22 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
-import {
-  eraseAlong,
-  eraseScratch,
-  uid,
-  type Point,
-  type Stroke,
-  type Paper,
-} from "./model";
+import { eraseAlong, uid, type Point, type Stroke, type Paper } from "./model";
 import {
   PAGE_H,
   PAGE_W,
-  displayInkColor,
   drawStroke,
   paintSvgStroke,
   repaintAround,
 } from "./ink";
 export const WRITING_PAUSE_MS = 1500;
+
+/** Wider contacts are the side of the hand, not a fingertip. */
+const PALM_PX = 42;
+/** Right after the pen left the paper, a new contact is still the writing hand. */
+const HAND_REST_MS = 350;
 
 type PaperTouch = Touch & { touchType?: "direct" | "stylus" };
 type Contact = {
@@ -34,10 +31,8 @@ type Props = {
   tool: Tool;
   color: string;
   width: number;
-  scratchToErase?: boolean;
   onPageSwipe?: (direction: -1 | 1) => void;
   paper: Paper;
-  light?: boolean;
   zoom?: number;
   label?: string;
   disabled?: boolean;
@@ -49,10 +44,8 @@ export default function InkCanvas({
   tool,
   color,
   width,
-  scratchToErase = false,
   onPageSwipe,
   paper,
-  light = false,
   zoom = 1,
   label = "Schreibfläche",
   disabled = false,
@@ -62,7 +55,7 @@ export default function InkCanvas({
     penLayer = useRef<HTMLCanvasElement>(null),
     penPreview = useRef({ id: "", count: 0 }),
     previewPath = useRef<SVGPathElement>(null),
-    painted = useRef<{ strokes: Stroke[]; light: boolean } | null>(null),
+    painted = useRef<Stroke[] | null>(null),
     live = useRef<Stroke | null>(null),
     eraserPoint = useRef<Point | null>(null),
     base = useRef(strokes),
@@ -70,12 +63,12 @@ export default function InkCanvas({
     pointerType = useRef(""),
     penBounds = useRef<DOMRect | null>(null),
     touches = useRef(new Map<number, Contact>()),
+    nativeContacts = useRef(new Map<number, Contact>()),
     touchLocked = useRef(false),
     nativeHandledPointers = useRef(false),
     nativePairActive = useRef(false),
     pointerScroll = useRef({ x: 0, y: 0 }),
     lastPenUp = useRef(-Infinity),
-    scratchStart = useRef<number | null>(null),
     frame = useRef(0),
     pendingInk = useRef(new Set<string>()),
     unsmoothed = useRef<Stroke[]>([]),
@@ -119,8 +112,7 @@ export default function InkCanvas({
         drawStroke(
           ctx,
           { ...active, points: active.points.slice(start) },
-          false,
-          displayInkColor(active.color, light),
+          active.color,
           true,
         );
         penPreview.current.count = active.points.length;
@@ -131,12 +123,7 @@ export default function InkCanvas({
     const layer = committedLayer.current;
     const previous = painted.current;
     const strokes = working.current;
-    if (
-      layer &&
-      (previous?.strokes !== strokes ||
-        previous.light !== light ||
-        unsmoothed.current.length)
-    ) {
+    if (layer && (previous !== strokes || unsmoothed.current.length)) {
       const ctx = layer.getContext("2d");
       if (ctx) {
         ctx.setTransform(
@@ -151,28 +138,26 @@ export default function InkCanvas({
           drawStroke(
             ctx,
             stroke,
-            false,
-            displayInkColor(stroke.color, light),
+            stroke.color,
             pendingInk.current.has(stroke.id),
           );
-        if (previous?.light !== light) {
+        if (!previous) {
           ctx.clearRect(0, 0, PAGE_W, PAGE_H);
           strokes.forEach(draw);
         } else {
-          const before = previous.strokes;
           const appended =
-            before.length <= strokes.length &&
-            before.every((stroke, index) => strokes[index] === stroke);
+            previous.length <= strokes.length &&
+            previous.every((stroke, index) => strokes[index] === stroke);
           if (appended && !unsmoothed.current.length)
-            for (let i = before.length; i < strokes.length; i++)
+            for (let i = previous.length; i < strokes.length; i++)
               draw(strokes[i]);
           else {
-            const old = new Set(before),
+            const old = new Set(previous),
               now = new Set(strokes);
             repaintAround(
               ctx,
               [
-                ...before.filter((stroke) => !now.has(stroke)),
+                ...previous.filter((stroke) => !now.has(stroke)),
                 ...strokes.filter((stroke) => !old.has(stroke)),
                 ...unsmoothed.current,
               ],
@@ -182,7 +167,7 @@ export default function InkCanvas({
           }
         }
         unsmoothed.current = [];
-        painted.current = { strokes, light };
+        painted.current = strokes;
       }
     }
     paintPenPreview();
@@ -197,7 +182,7 @@ export default function InkCanvas({
     base.current = strokes;
     working.current = strokes;
     paint();
-  }, [strokes, light]);
+  }, [strokes]);
   useEffect(() => () => clearTimeout(smoothingTimer.current), []);
   const draw = useRef(paint);
   draw.current = paint;
@@ -245,7 +230,6 @@ export default function InkCanvas({
     pointer.current = null;
     penBounds.current = null;
     strokeActivity.current?.(false);
-    scratchStart.current = null;
     live.current = null;
     eraserPoint.current = null;
     if (stroke?.tool === "pen") pendingInk.current.add(stroke.id);
@@ -347,8 +331,6 @@ export default function InkCanvas({
     penBounds.current =
       e.pointerType === "pen" ? e.currentTarget.getBoundingClientRect() : null;
     strokeActivity.current?.(true);
-    scratchStart.current =
-      scratchToErase && tool === "pen" ? e.timeStamp : null;
     working.current = base.current;
     if (tool === "eraser") erase(p);
     else
@@ -391,7 +373,7 @@ export default function InkCanvas({
         startX: e.clientX,
         startY: e.clientY,
         palm:
-          Math.min(e.width, e.height) > 42 ||
+          Math.min(e.width, e.height) > PALM_PX ||
           (pointer.current !== null && pointerType.current !== "touch"),
       });
       if (nativePairActive.current) nativeHandledPointers.current = true;
@@ -409,7 +391,9 @@ export default function InkCanvas({
     }
     if (e.pointerType === "pen") {
       cancelFingerInk();
-      for (const contact of touches.current.values()) contact.palm = true;
+      for (const contacts of [touches.current, nativeContacts.current])
+        for (const contact of contacts.values()) contact.palm = true;
+      nativePairActive.current = false;
       pointerScroll.current = { x: 0, y: 0 };
       // There is only one Pencil. A new contact means Safari swallowed the end
       // of the last one; keep that stroke instead of ignoring all later ones.
@@ -478,10 +462,12 @@ export default function InkCanvas({
     );
     if (!scroller) return;
 
-    const contacts = new Map<number, Contact>();
+    const contacts = nativeContacts.current;
     let previous = { x: 0, y: 0 };
+    const fingertips = () =>
+      [...contacts.entries()].filter(([, contact]) => !contact.palm);
     const movingPair = () =>
-      [...contacts.entries()]
+      fingertips()
         .sort(
           ([, a], [, b]) =>
             Math.hypot(b.x - b.startX, b.y - b.startY) -
@@ -514,26 +500,20 @@ export default function InkCanvas({
       const penActive =
         pointer.current !== null && pointerType.current === "pen";
       for (const { identifier: id, clientX: x, clientY: y } of changes) {
+        // What lies on the glass while the pen writes is the writing hand, and
+        // stays it until it is lifted.
         if (event.type === "touchstart")
-          contacts.set(id, { x, y, startX: x, startY: y, palm: false });
+          contacts.set(id, { x, y, startX: x, startY: y, palm: penActive });
         const contact = contacts.get(id);
         if (contact) {
           contact.x = x;
           contact.y = y;
         }
       }
-      if (penActive) {
-        for (const contact of contacts.values()) {
-          contact.startX = contact.x;
-          contact.startY = contact.y;
-        }
-        previous = { x: 0, y: 0 };
-      }
       if (finished) {
         const pair = movingPair();
         if (
           event.type === "touchend" &&
-          !penActive &&
           nativePairActive.current &&
           pair.length === 2 &&
           changes.some((t) => pair.some(([id]) => id === t.identifier))
@@ -541,14 +521,14 @@ export default function InkCanvas({
           nativeGestures.current.turnPage(pair.map(([, contact]) => contact));
         }
         for (const { identifier } of changes) contacts.delete(identifier);
-        if (!contacts.size) nativePairActive.current = false;
+        if (!fingertips().length) nativePairActive.current = false;
         return;
       }
 
       if (
         event.type === "touchstart" &&
         !nativePairActive.current &&
-        contacts.size >= 2
+        fingertips().length >= 2
       ) {
         nativePairActive.current = true;
         nativeHandledPointers.current = touches.current.size > 0;
@@ -559,13 +539,13 @@ export default function InkCanvas({
         }
         previous = { x: 0, y: 0 };
       }
-      if (event.type === "touchmove" && !penActive && contacts.size >= 2) {
+      const pair = movingPair();
+      if (event.type === "touchmove" && pair.length === 2)
         nativeGestures.current.scrollWithFingers(
-          movingPair().map(([, contact]) => contact),
+          pair.map(([, contact]) => contact),
           scroller,
           previous,
         );
-      }
     };
     const preventSelection = (event: Event) => event.preventDefault();
     const suppress = ["selectstart", "contextmenu", "dragstart"];
@@ -611,7 +591,7 @@ export default function InkCanvas({
       if (
         pair.length !== 1 ||
         touchLocked.current ||
-        e.timeStamp - lastPenUp.current < 350
+        e.timeStamp - lastPenUp.current < HAND_REST_MS
       )
         return;
       if (pointer.current === null) {
@@ -679,16 +659,6 @@ export default function InkCanvas({
           live.current?.points.at(-1)?.p,
         ),
       );
-    }
-    const draft = live.current;
-    if (draft && scratchStart.current !== null) {
-      const before = working.current;
-      working.current = eraseScratch(
-        before,
-        draft.points,
-        e.timeStamp - scratchStart.current,
-      );
-      if (before !== working.current) live.current = null;
     }
     settle();
     scheduleSmoothing();

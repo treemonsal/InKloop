@@ -85,21 +85,24 @@ export async function bridgeStatus(
 ): Promise<{ ok: boolean; events: BridgeEvent[]; cursor: string }> {
   return request("/api/bridge?after=" + encodeURIComponent(after));
 }
-export async function publishWorkspace(data: AppData) {
+/** What the chat may know about the notebooks: names and pages, no ink. */
+export const workspaceIndex = (data: AppData) =>
+  JSON.stringify({
+    activeNotebook: data.activeNotebook,
+    activePage: data.activePage,
+    notebooks: data.notebooks.map((n) => ({
+      id: n.id,
+      name: n.name,
+      subject: n.subject,
+      language: n.language,
+      pages: n.pages.map((p) => ({ id: p.id, title: p.title })),
+    })),
+  });
+export async function publishWorkspace(index: string) {
   return request("/api/bridge/workspace", {
     method: "PUT",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      activeNotebook: data.activeNotebook,
-      activePage: data.activePage,
-      notebooks: data.notebooks.map((n) => ({
-        id: n.id,
-        name: n.name,
-        subject: n.subject,
-        language: n.language,
-        pages: n.pages.map((p) => ({ id: p.id, title: p.title })),
-      })),
-    }),
+    body: index,
   });
 }
 export async function publishSubmission(

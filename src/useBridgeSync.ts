@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   bridgeStatus,
   publishWorkspace,
+  workspaceIndex,
   WorkspaceChanged,
   type BridgeEvent,
 } from "./bridge";
@@ -14,43 +15,40 @@ const POLL_MS = 6000;
  * server's notebook index in step with local names and pages.
  */
 export function useBridgeSync({
-  current,
-  loaded,
+  data,
   paused,
-  workspaceKey,
   onEvents,
   onAccountChanged,
 }: {
-  current: RefObject<AppData | null>;
-  loaded: boolean;
+  data: AppData;
   paused: boolean;
-  workspaceKey: string;
   onEvents: (events: BridgeEvent[], cursor: string) => void;
   onAccountChanged: () => void;
 }) {
   const [ready, setReady] = useState(false);
-  const handlers = useRef({ onEvents, onAccountChanged });
-  handlers.current = { onEvents, onAccountChanged };
+  const latest = useRef({ data, onEvents, onAccountChanged });
+  latest.current = { data, onEvents, onAccountChanged };
+  const index = workspaceIndex(data);
 
   useEffect(() => {
-    if (!loaded || paused) return;
+    if (paused) return;
     let stopped = false,
       inFlight = false;
     const poll = async () => {
       if (inFlight || document.visibilityState === "hidden") return;
       inFlight = true;
       try {
-        const result = await bridgeStatus(current.current?.bridgeCursor || "");
+        const result = await bridgeStatus(latest.current.data.bridgeCursor);
         if (!stopped) {
           setReady(result.ok);
           if (result.events.length)
-            handlers.current.onEvents(result.events, result.cursor);
+            latest.current.onEvents(result.events, result.cursor);
         }
       } catch (error) {
         if (!stopped) {
           setReady(false);
           if (error instanceof WorkspaceChanged)
-            handlers.current.onAccountChanged();
+            latest.current.onAccountChanged();
         }
       } finally {
         inFlight = false;
@@ -66,31 +64,15 @@ export function useBridgeSync({
       window.removeEventListener("focus", poll);
       document.removeEventListener("visibilitychange", poll);
     };
-  }, [loaded, paused, current]);
+  }, [paused]);
 
   useEffect(() => {
-    if (!ready || !current.current || paused) return;
+    if (!ready || paused) return;
     const timer = setTimeout(() => {
-      if (current.current) publishWorkspace(current.current).catch(() => {});
+      publishWorkspace(index).catch(() => {});
     }, 700);
     return () => clearTimeout(timer);
-  }, [workspaceKey, ready, paused, current]);
+  }, [index, ready, paused]);
 
   return ready;
-}
-
-export function workspaceKeyOf(data: AppData | null) {
-  return data
-    ? JSON.stringify({
-        activeNotebook: data.activeNotebook,
-        activePage: data.activePage,
-        notebooks: data.notebooks.map((n) => ({
-          id: n.id,
-          name: n.name,
-          subject: n.subject,
-          language: n.language,
-          pages: n.pages.map((p) => ({ id: p.id, title: p.title })),
-        })),
-      })
-    : "";
 }
