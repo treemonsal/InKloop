@@ -115,3 +115,5 @@ Ein gespeicherter Chat-Link ist nur ein Link. Als verbunden gilt allein das erre
 ## Schreibfläche
 
 Stiftdarstellung, Glättung nach der Schreibpause, Auswahlschutz und Zwei-Finger-Gesten liegen in `Canvas.tsx` und `ink.ts`. Gestaltungsarbeit ändert diese Dateien nicht und behält `touch-action: none` sowie `user-select: none` auf `.paper-scroll`, `.sample-surface` und der Leinwand.
+
+Ausgewähltes hat einen blauen Rahmen. Die Leiste dazu steht unter der Tinte, wo das Blatt meist noch leer ist, sonst darüber, und verschwindet beim Verschieben. Sie hat keinen Schatten, weil er auf der Schrift läge.

@@ -205,7 +205,7 @@ function distanceToSegment(p: Point, a: Point, b: Point) {
     );
   return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }
-function interpolate(a: Point, b: Point, t: number): Point {
+export function interpolate(a: Point, b: Point, t: number): Point {
   return {
     x: a.x + (b.x - a.x) * t,
     y: a.y + (b.y - a.y) * t,

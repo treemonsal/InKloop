@@ -1,19 +1,40 @@
-import { useEffect, useLayoutEffect, useRef, type PointerEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+} from "react";
 import { flushSync } from "react-dom";
 import { eraseAlong, uid, type Point, type Stroke, type Paper } from "./model";
 import {
   PAGE_H,
   PAGE_W,
+  bounds,
   drawStroke,
   paintSvgStroke,
   repaintAround,
 } from "./ink";
+import {
+  copyStrokes,
+  moveStrokes,
+  moveWithin,
+  recolorStrokes,
+  removeStrokes,
+  strokesInside,
+} from "./selection";
+import { SelectionBar } from "./SelectionBar";
 export const WRITING_PAUSE_MS = 1500;
 
 /** Wider contacts are the side of the hand, not a fingertip. */
 const PALM_PX = 42;
 /** Right after the pen left the paper, a new contact is still the writing hand. */
 const HAND_REST_MS = 350;
+/** Room between circled ink and its frame, in page units. */
+const FRAME_PAD = 10;
+/** Even a single circled digit has to be easy to grab. */
+const GRAB_PX = 44;
+const NOTHING: ReadonlySet<string> = new Set();
 
 type PaperTouch = Touch & { touchType?: "direct" | "stylus" };
 type Contact = {
@@ -23,7 +44,7 @@ type Contact = {
   startY: number;
   palm: boolean;
 };
-export type Tool = "pen" | "marker" | "eraser" | "line";
+export type Tool = "pen" | "marker" | "eraser" | "line" | "lasso";
 type Props = {
   strokes: Stroke[];
   onChange: (s: Stroke[]) => void;
@@ -55,9 +76,13 @@ export default function InkCanvas({
     penLayer = useRef<HTMLCanvasElement>(null),
     penPreview = useRef({ id: "", count: 0 }),
     previewPath = useRef<SVGPathElement>(null),
+    loopPath = useRef<SVGPathElement>(null),
+    frameRect = useRef<SVGRectElement>(null),
     painted = useRef<Stroke[] | null>(null),
     live = useRef<Stroke | null>(null),
     eraserPoint = useRef<Point | null>(null),
+    loop = useRef<Point[] | null>(null),
+    held = useRef<{ from: Point; dx: number; dy: number } | null>(null),
     base = useRef(strokes),
     pointer = useRef<number | null>(null),
     pointerType = useRef(""),
@@ -80,8 +105,25 @@ export default function InkCanvas({
   change.current = onChange;
   const strokeActivity = useRef(onStrokeActive);
   strokeActivity.current = onStrokeActive;
-  const paintPenPreview = () => {
-    const active = live.current;
+  // Circled strokes by id, so the frame follows them through undo and redo.
+  const [picked, setPicked] = useState(NOTHING),
+    [moving, setMoving] = useState(false);
+  const selected =
+    tool === "lasso" && picked.size && !disabled
+      ? strokes.filter((stroke) => picked.has(stroke.id))
+      : [];
+  const box = selected.length ? bounds(selected) : null;
+  const outline = box && {
+    x0: box.x0 - FRAME_PAD,
+    y0: box.y0 - FRAME_PAD,
+    x1: box.x1 + FRAME_PAD,
+    y1: box.y1 + FRAME_PAD,
+  };
+  useEffect(() => {
+    if (tool !== "lasso") setPicked(NOTHING);
+  }, [tool]);
+  /** The upper canvas at the size of the lower one, in page units. */
+  const overlayContext = () => {
     const layer = committedLayer.current;
     const overlay = penLayer.current;
     const ctx = overlay?.getContext("2d");
@@ -99,6 +141,15 @@ export default function InkCanvas({
         0,
         0,
       );
+      return ctx;
+    }
+  };
+  const paintPenPreview = () => {
+    // The ink held by the lasso lies on the same canvas.
+    if (held.current) return;
+    const active = live.current;
+    const ctx = overlayContext();
+    if (ctx) {
       const id = active?.tool === "pen" ? active.id : "";
       if (penPreview.current.id !== id) {
         ctx.clearRect(0, 0, PAGE_W, PAGE_H);
@@ -171,6 +222,12 @@ export default function InkCanvas({
       }
     }
     paintPenPreview();
+    loopPath.current?.setAttribute(
+      "d",
+      loop.current
+        ? "M" + loop.current.map((p) => `${p.x} ${p.y}`).join("L") + "Z"
+        : "",
+    );
     const active = live.current;
     if (previewPath.current) {
       if (active && active.tool !== "pen")
@@ -220,12 +277,50 @@ export default function InkCanvas({
       window.removeEventListener("resize", resize);
     };
   }, []);
+  /** Moves the circled ink onto the upper canvas, which then only shifts. */
+  const lift = (from: Point) => {
+    held.current = { from, dx: 0, dy: 0 };
+    setMoving(true);
+    working.current = removeStrokes(base.current, picked);
+    paint();
+    const ctx = overlayContext();
+    if (!ctx) return;
+    ctx.clearRect(0, 0, PAGE_W, PAGE_H);
+    for (const stroke of selected)
+      drawStroke(ctx, stroke, stroke.color, pendingInk.current.has(stroke.id));
+    // Anything but the id of the next stroke has the canvas cleared for it.
+    penPreview.current = { id: "held", count: 0 };
+  };
+  const drag = (p: Point) => {
+    if (!held.current || !box) return;
+    const { from } = held.current;
+    const { dx, dy } = moveWithin(box, p.x - from.x, p.y - from.y);
+    held.current = { from, dx, dy };
+    if (penLayer.current)
+      penLayer.current.style.transform = `translate(${(dx / PAGE_W) * 100}%, ${(dy / PAGE_H) * 100}%)`;
+    frameRect.current?.setAttribute("transform", `translate(${dx} ${dy})`);
+  };
+  /** Lets go of the lasso and returns the strokes with the ink where it is. */
+  const release = () => {
+    const move = held.current;
+    if (loop.current) setPicked(strokesInside(base.current, loop.current));
+    loop.current = null;
+    if (!move) return working.current;
+    held.current = null;
+    setMoving(false);
+    if (penLayer.current) penLayer.current.style.transform = "";
+    frameRect.current?.removeAttribute("transform");
+    return move.dx || move.dy
+      ? moveStrokes(base.current, picked, move.dx, move.dy)
+      : base.current;
+  };
   /** Ends the running contact and keeps everything written so far. */
   const settle = () => {
     const draft = live.current;
     const stroke =
       draft?.tool === "marker" && draft.points.length < 2 ? null : draft;
-    const result = stroke ? [...working.current, stroke] : working.current;
+    const strokes = release();
+    const result = stroke ? [...strokes, stroke] : strokes;
     const changed = result !== base.current;
     pointer.current = null;
     penBounds.current = null;
@@ -295,6 +390,12 @@ export default function InkCanvas({
     eraserPoint.current = p;
   };
   const appendPoint = (p: Point) => {
+    if (held.current) return drag(p);
+    if (loop.current) {
+      const last = loop.current.at(-1)!;
+      if (Math.hypot(last.x - p.x, last.y - p.y) > 3) loop.current.push(p);
+      return;
+    }
     const stroke = live.current;
     if (!stroke) {
       erase(p);
@@ -324,6 +425,20 @@ export default function InkCanvas({
       }, WRITING_PAUSE_MS);
     }
   };
+  const onSelection = (p: Point, rect: DOMRect) => {
+    if (!box) return false;
+    const unit = PAGE_W / rect.width;
+    const reach = (from: number, to: number) =>
+      Math.max(FRAME_PAD, (GRAB_PX * unit - (to - from)) / 2);
+    const x = reach(box.x0, box.x1),
+      y = reach(box.y0, box.y1);
+    return (
+      p.x >= box.x0 - x &&
+      p.x <= box.x1 + x &&
+      p.y >= box.y0 - y &&
+      p.y <= box.y1 + y
+    );
+  };
   const begin = (e: PointerEvent<HTMLCanvasElement>, p: Point) => {
     clearTimeout(smoothingTimer.current);
     pointer.current = e.pointerId;
@@ -332,7 +447,13 @@ export default function InkCanvas({
       e.pointerType === "pen" ? e.currentTarget.getBoundingClientRect() : null;
     strokeActivity.current?.(true);
     working.current = base.current;
-    if (tool === "eraser") erase(p);
+    if (tool === "lasso") {
+      if (onSelection(p, e.currentTarget.getBoundingClientRect())) lift(p);
+      else {
+        setPicked(NOTHING);
+        loop.current = [p];
+      }
+    } else if (tool === "eraser") erase(p);
     else
       live.current = {
         id: uid(),
@@ -349,6 +470,8 @@ export default function InkCanvas({
     strokeActivity.current?.(false);
     live.current = null;
     eraserPoint.current = null;
+    loop.current = null;
+    release();
     working.current = base.current;
     scheduleSmoothing();
     redraw();
@@ -479,9 +602,11 @@ export default function InkCanvas({
       const localTouches = Array.from(
         event.changedTouches as ArrayLike<PaperTouch>,
       ).filter(
-        (touch) =>
-          touch.target instanceof window.Node &&
-          scroller.contains(touch.target),
+        ({ target }) =>
+          target instanceof window.Element &&
+          scroller.contains(target) &&
+          // Buttons on the page need the click Safari makes from the touch.
+          !target.closest("button"),
       );
       if (!localTouches.length) return;
       // Suppress Safari's selection gesture even for native Pencil touches.
@@ -643,6 +768,19 @@ export default function InkCanvas({
         pair.length === 2
       )
         turnPage(pair);
+      // A tap next to the selection lets go of it.
+      if (
+        box &&
+        pair.length === 1 &&
+        !released?.palm &&
+        pointer.current === null &&
+        e.type === "pointerup" &&
+        e.timeStamp - lastPenUp.current >= HAND_REST_MS &&
+        !nativeOwnsGesture
+      ) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (!onSelection(point(e, rect), rect)) setPicked(NOTHING);
+      }
       if (
         (nativeOwnsGesture || e.type !== "pointerup") &&
         pointer.current === e.pointerId
@@ -665,6 +803,23 @@ export default function InkCanvas({
     if (e.currentTarget.hasPointerCapture(e.pointerId))
       e.currentTarget.releasePointerCapture(e.pointerId);
   };
+  const removeSelection = () => onChange(removeStrokes(strokes, picked));
+  const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
+  onKey.current = (e) => {
+    if ((e.target as Element).closest?.("input, textarea, dialog")) return;
+    if (e.key === "Escape") setPicked(NOTHING);
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      removeSelection();
+    }
+  };
+  const hasSelection = Boolean(box) && !moving;
+  useEffect(() => {
+    if (!hasSelection) return;
+    const key = (e: KeyboardEvent) => onKey.current(e);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [hasSelection]);
   return (
     <div
       className={`paper paper-${paper} ${disabled ? "paper-disabled" : ""}`}
@@ -692,6 +847,18 @@ export default function InkCanvas({
         aria-hidden="true"
       >
         <path ref={previewPath} />
+        <path ref={loopPath} className="lasso-loop" />
+        {outline && (
+          <rect
+            ref={frameRect}
+            className="lasso-frame"
+            x={outline.x0}
+            y={outline.y0}
+            width={outline.x1 - outline.x0}
+            height={outline.y1 - outline.y0}
+            rx={8}
+          />
+        )}
       </svg>
       <canvas
         ref={canvas}
@@ -708,6 +875,19 @@ export default function InkCanvas({
         onPointerCancel={finish}
         onLostPointerCapture={finish}
       />
+      {outline && !moving && (
+        <SelectionBar
+          box={outline}
+          strokes={selected}
+          onColor={(color) => onChange(recolorStrokes(strokes, picked, color))}
+          onCopy={() => {
+            const copies = copyStrokes(strokes, picked);
+            onChange([...strokes, ...copies]);
+            setPicked(new Set(copies.map((stroke) => stroke.id)));
+          }}
+          onRemove={removeSelection}
+        />
+      )}
     </div>
   );
 }

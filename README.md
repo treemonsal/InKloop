@@ -19,7 +19,7 @@ Inkloop stellt ein persönliches MCP-Plugin für ChatGPT bereit. Nach Aktivierun
 
 1. In Safari öffnen, dann **Teilen → Zum Home-Bildschirm**. Ab dann möglichst immer über dieses Symbol öffnen, damit dieselben lokalen Daten verwendet werden.
 2. Optional vier Handschriftproben anlegen. Diese beschrifteten Beispiele werden auf Wunsch unter das Abgabebild gesetzt. Das ist eine Lesehilfe, kein Modelltraining und keine Genauigkeitsgarantie.
-3. In der Lernheftübersicht ein Heft öffnen. Inkloop öffnet dessen letzte benutzte Seite. Der Lernbereich öffnet sich auf Abruf: im Querformat neben dem Blatt, im Hochformat darüber. Seitenleiste und Lernbereich lassen sich mit dem Finger wegwischen. Aufgabe einfügen und mit Pencil oder Finger schreiben. Zwei Finger scrollen, ein waagrechter Wisch mit zwei Fingern blättert.
+3. In der Lernheftübersicht ein Heft öffnen. Inkloop öffnet dessen letzte benutzte Seite. Der Lernbereich öffnet sich auf Abruf: im Querformat neben dem Blatt, im Hochformat darüber. Seitenleiste und Lernbereich lassen sich mit dem Finger wegwischen. Aufgabe einfügen und mit Pencil oder Finger schreiben. Zwei Finger scrollen, ein waagrechter Wisch mit zwei Fingern blättert. **Auswählen** kreist Geschriebenes ein: Darin ziehen verschiebt es, die Leiste daneben färbt um, dupliziert oder löscht.
 4. **Abgeben** erstellt einen unveränderlichen Stand deiner Lösung und ein PNG auf weissem Hintergrund. Bild und Anweisung kopieren/teilen und im Original-Chat einfügen. Ein gespeicherter Chat-Link führt zu derselben Unterhaltung.
 5. Die KI zuerst originalgetreu transkribieren und danach Feedback geben lassen. Ihren JSON-Codeblock im Lernbereich unter **Antwort übernehmen** einfügen. Abschrift, Feedback und nächste Aufgabe werden getrennt angezeigt. Normaler Text wird als Feedback gespeichert. Markdown, Tabellen und LaTeX werden unterstützt.
 6. Regelmässig unter **Einstellungen → Sicherung herunterladen** eine JSON-Sicherung ablegen. Wiederherstellen ersetzt nach Bestätigung alle lokalen Daten. Auch Sicherungen über 40 MB können eingelesen werden.
@@ -56,6 +56,7 @@ Die Web-App wird zunächst statisch in `dist/` gebaut. Der anschliessende Worker
 | `App.tsx`                                     | lädt den Speicher, zeigt Anmeldung, Ladefehler oder `Desk` |
 | `Desk.tsx`                                    | Heftübersicht und Schreibtisch, verbindet alles Weitere    |
 | `Canvas.tsx`, `ink.ts`                        | Schreibfläche, Stift und Hand, Bildexport                  |
+| `selection.ts`, `SelectionBar.tsx`            | Eingekreistes verschieben, umfärben, duplizieren, löschen  |
 | `model.ts`, `edits.ts`, `updates.ts`          | Daten, Änderungen daran, Zusammenführen zweier Fenster     |
 | `storage.ts`, `usePersistence.ts`             | IndexedDB                                                  |
 | `bridge.ts`, `useBridgeSync.ts`               | Verbindung zum Plugin                                      |

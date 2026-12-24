@@ -73,6 +73,17 @@
 .paper .paper-ink {
   pointer-events: none;
 }
+.lasso-loop,
+.lasso-frame {
+  fill: rgb(10 132 255 / 0.08);
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.lasso-loop {
+  stroke-dasharray: 6 5;
+  stroke-linejoin: round;
+}
 .paper-scroll.turn-next .paper-holder {
   animation: turn-next var(--t-enter) var(--ease-out);
 }
