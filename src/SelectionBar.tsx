@@ -52,9 +52,14 @@ export function SelectionBar({
   const latest = useRef(place);
   latest.current = place;
   useEffect(() => {
-    const resize = () => latest.current();
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
+    const reposition = () => latest.current();
+    const scroller = bar.current?.closest(".paper-scroll");
+    scroller?.addEventListener("scroll", reposition, { passive: true });
+    window.addEventListener("resize", reposition);
+    return () => {
+      scroller?.removeEventListener("scroll", reposition);
+      window.removeEventListener("resize", reposition);
+    };
   }, []);
   return (
     <div

@@ -86,13 +86,21 @@ export function copyStrokes(strokes: Stroke[], ids: Ids): Stroke[] {
   const box = bounds(originals);
   const line = box.y1 - box.y0 + COPY_GAP;
   let step = { dx: 0, dy: line };
-  if (box.y1 + line > PAGE_H)
-    step =
-      box.y0 >= line
-        ? { dx: 0, dy: -line }
-        : {
-            dx: box.x1 + COPY_GAP > PAGE_W ? -COPY_GAP : COPY_GAP,
-            dy: 0,
-          };
+  if (box.y1 + line > PAGE_H) {
+    if (box.y0 >= line) step = { dx: 0, dy: -line };
+    else {
+      // A nearly full page can have less than one gap on every side.
+      // Move the entire group together, even if it can only shift a little.
+      const right = PAGE_W - box.x1,
+        below = PAGE_H - box.y1;
+      const horizontal = right >= box.x0 ? COPY_GAP : -COPY_GAP;
+      const vertical = below >= box.y0 ? COPY_GAP : -COPY_GAP;
+      step =
+        Math.max(right, box.x0) >= COPY_GAP ||
+        Math.max(right, box.x0) >= Math.max(below, box.y0)
+          ? moveWithin(box, horizontal, 0)
+          : moveWithin(box, 0, vertical);
+    }
+  }
   return originals.map((s) => ({ ...moved(s, step.dx, step.dy), id: uid() }));
 }
