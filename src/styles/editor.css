@@ -206,6 +206,21 @@
   box-shadow: 0 0 0 1px var(--line-strong);
 }
 
+/* What the lasso can do, next to the circled ink */
+.selection-bar {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface);
+  /* No shadow: it would lie on the ink the bar belongs to. */
+  box-shadow: 0 0 0 1px var(--line-strong);
+  animation: fade-in var(--t-state) var(--ease-out);
+}
+
 /* Workspace: the sheet runs under the bar */
 .workspace {
   position: absolute;

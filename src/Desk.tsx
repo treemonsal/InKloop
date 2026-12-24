@@ -301,7 +301,6 @@ export function Desk({
     setTab(answer.feedback ? "feedback" : "text");
     setPanelOpen(true);
     sheets.close();
-    notify("Antwort übernommen.");
   };
 
   // --- Notebooks, pages and backups ----------------------------------------

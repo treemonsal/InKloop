@@ -325,7 +325,7 @@ export async function submissionImage(
     ),
   );
 }
-export function bounds(strokes: Stroke[]) {
+export function bounds(strokes: Pick<Stroke, "points">[]): Box {
   let x0 = PAGE_W,
     y0 = PAGE_H,
     x1 = 0,

@@ -8,7 +8,8 @@
 | ---------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Daten      | `tests/model.test.ts`        | Sicherungen hin und zurück, kaputte und doppelte Datensätze, sichere Chat-Links, Radierer, Antworten der KI, Auftragstext    |
 | Änderungen | `tests/edits.test.ts`        | Hefte und Seiten anlegen, löschen, zurückholen, zwei Fenster zusammenführen, Dateinamen                                      |
-| Schreiben  | `tests/app/writing.test.tsx` | Stift, Finger, Handballen, Radierer, Rückgängig, Abgabe mit eigenem Stand, Handschriftproben                                 |
+| Auswahl    | `tests/selection.test.ts`    | Was das Lasso trifft, Verschieben bis zum Rand, Umfärben, Platz für Kopien                                                   |
+| Schreiben  | `tests/app/writing.test.tsx` | Stift, Finger, Handballen, Radierer, Auswählen, Rückgängig, Abgabe mit eigenem Stand, Handschriftproben                      |
 | Speichern  | `tests/app/saving.test.tsx`  | Übernahme alter Daten, abgerissene Verbindung, erneuter Versuch, App im Hintergrund, zweites Fenster                         |
 | Chat       | `tests/app/chat.test.tsx`    | Antworten und Aufgaben aus dem Plugin, Senden nach Offline und nach Fehlern                                                  |
 | Server     | `tests/server.test.mjs`      | Anmeldung, Trennung der Nutzer, fremde Herkunft, Antworten und Aufgaben schreiben, Reihenfolge der Ereignisse, MCP-Werkzeuge |

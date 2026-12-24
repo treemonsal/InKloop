@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   Eraser,
   Highlighter,
+  Lasso,
   Minus,
   PenLine,
   Redo2,
@@ -18,6 +19,7 @@ const TOOLS = [
   ["marker", "Textmarker", Highlighter],
   ["eraser", "Radierer", Eraser],
   ["line", "Gerade Linie", Minus],
+  ["lasso", "Auswählen", Lasso],
 ] as const;
 
 /**
@@ -136,7 +138,7 @@ export function InkTools({
               style={{ "--ink": c } as CSSProperties}
               onClick={() => {
                 onColor(c);
-                if (tool === "eraser") onTool("pen");
+                if (tool === "eraser" || tool === "lasso") onTool("pen");
               }}
             />
           ))}

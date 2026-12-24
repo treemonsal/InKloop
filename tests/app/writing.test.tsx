@@ -592,3 +592,76 @@ test("the resting hand never turns the page, two fingers of the other one do", a
     await app.close();
   }
 });
+
+test("the lasso circles ink, moves, recolours, copies and removes it, each step undoable", async () => {
+  const app = await openNotebookApp();
+  const strokes = async () => {
+    await act(async () => {
+      await delay(1700);
+    });
+    return (await loadData())!.notebooks[0].pages[0].strokes;
+  };
+  const draw = (...points: [number, number][]) =>
+    act(async () => {
+      app.pen("pointerdown", ...points[0]);
+      for (const point of points.slice(1)) app.pen("pointermove", ...point);
+      app.pen("pointerup", ...points.at(-1)!);
+    });
+  const circle = () => draw([60, 270], [180, 270], [180, 340], [60, 340]);
+  const frame = () => document.querySelector(".lasso-frame");
+  const bar = () => document.querySelector(".selection-bar");
+  try {
+    await app.stroke(150, 1);
+    await app.stroke(300, 2);
+    await click("Auswählen");
+    await circle();
+    assert.ok(frame() && bar(), "the circled word is framed");
+    assert.equal(frame()!.getAttribute("y"), "290");
+
+    await act(async () => {
+      app.pen("pointerdown", 120, 300);
+      app.pen("pointermove", 140, 400);
+    });
+    assert.equal(bar(), null, "nothing covers the ink on its way");
+    await act(async () => {
+      app.pen("pointerup", 170, 500);
+    });
+    assert.equal(frame()!.getAttribute("y"), "490");
+    let now = await strokes();
+    assert.deepEqual(
+      now.map((s) => [s.points[0].x, s.points[0].y]),
+      [
+        [80, 150],
+        [130, 500],
+      ],
+    );
+
+    await click("Auswahl Blau");
+    await click("Auswahl duplizieren");
+    now = await strokes();
+    assert.equal(now.length, 3);
+    assert.deepEqual(
+      now.map((s) => s.color),
+      ["#f4f5f7", "#3976e8", "#3976e8"],
+    );
+    assert.ok(now[2].points[0].y > 500, "the copy lies below");
+    await click("Auswahl löschen");
+    assert.equal((await strokes()).length, 2, "only the copy goes");
+    assert.equal(frame(), null);
+
+    for (let i = 0; i < 4; i++) await click("Rückgängig");
+    now = await strokes();
+    assert.deepEqual([now[1].points[0].y, now[1].color], [300, "#f4f5f7"]);
+
+    await circle();
+    assert.ok(frame());
+    await draw([600, 800]);
+    assert.equal(frame(), null, "a tap elsewhere lets go");
+    await circle();
+    await click("Stift");
+    assert.equal(frame(), null, "so does another tool");
+    assert.equal((await strokes()).length, 2, "the lasso leaves no ink");
+  } finally {
+    await app.close();
+  }
+});
