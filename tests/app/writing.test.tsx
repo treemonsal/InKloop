@@ -618,6 +618,19 @@ test("the lasso circles ink, moves, recolours, copies and removes it, each step 
     assert.ok(frame() && bar(), "the circled word is framed");
     assert.equal(frame()!.getAttribute("y"), "290");
 
+    const toolbar = bar() as HTMLElement;
+    const scroller = toolbar.closest<HTMLElement>(".paper-scroll")!;
+    scroller.style.paddingTop = "0px";
+    scroller.getBoundingClientRect = () => new window.DOMRect(0, 0, 900, 600);
+    const paper = toolbar.parentElement!;
+    paper.getBoundingClientRect = () => new window.DOMRect(0, -400, 900, 1200);
+    scroller.dispatchEvent(new window.Event("scroll"));
+    assert.equal(
+      toolbar.style.top,
+      "408px",
+      "the toolbar stays in view when the page scrolls",
+    );
+
     await act(async () => {
       app.pen("pointerdown", 120, 300);
       app.pen("pointermove", 140, 400);

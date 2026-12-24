@@ -123,3 +123,25 @@ test("copies get their own ids and find room on the page", () => {
   assert.ok(tops(1100, 1190) < 1100 - 90, "above at the lower edge");
   assert.equal(tops(20, 1180), 20, "beside, when it fills the page");
 });
+
+test("a near-page-sized copy stays on the sheet without distorting the selection", () => {
+  for (const [left, top, right, bottom] of [
+    [2, 4, 898, 1199],
+    [0, 0, 899, 1200],
+    [1, 0, 900, 1200],
+    [0, 0, 900, 1200],
+  ]) {
+    const originals = [
+      stroke("a", [[left, top]]),
+      stroke("b", [[right, bottom]]),
+    ];
+    const [a, b] = copyStrokes(originals, new Set(["a", "b"])).map(
+      (s) => s.points[0],
+    );
+    assert.ok(a.x >= 0 && a.y >= 0 && b.x <= 900 && b.y <= 1200);
+    assert.equal(b.x - a.x, right - left);
+    assert.equal(b.y - a.y, bottom - top);
+    if (right - left < 900 || bottom - top < 1200)
+      assert.ok(a.x !== left || a.y !== top);
+  }
+});
